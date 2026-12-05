@@ -1,0 +1,68 @@
+# Sila Security Specification (Phase 0 + Phase 7 Hardening)
+
+## 1. Data Invariants
+1. **No Self-Escalated Super Admin**: Only accounts with verified Firebase Auth custom claims (`admin == true` or `role == 'super_admin'`), an entry in `/admins/{uid}`, or the transitional bootstrap owner email (until Release 2 cleanup) with `email_verified == true` hold `super_admin` authority. Standard registration only allows `student`, `parent`, `instructor`, or `academy`.
+2. **PII Isolation**: `email` and `phone` live strictly in `/users/{userId}/private/info` and are readable only by `userId == request.auth.uid` or `isAdmin()`.
+3. **Initial Bootstrap & Disclaimer Onboarding Gate**: New accounts immediately create `/users/{uid}` (`account_status: 'active'`, `is_verified: false`) and `/users/{uid}/private/info` upon authentication, with `disclaimer_accepted == true` required upon completing legal/role onboarding (`completeOnboarding`).
+4. **SaaS Subscription Feature Gate (Server-Authoritative)**: Client writes cannot set `listing_credits`, `subscription_plan`, `free_listings_used`, `free_listings_override`, or transition `subscription_status` to `'active'` on `/users/{uid}`. Subscription activation (`onSubscriptionStatusApproved`) and credit-based offer publishing/renewal (`publishOrRenewOfferWithCredit`) execute strictly inside Admin SDK Cloud Functions.
+5. **Anti-Leak Meeting Vault**: Raw/encrypted meeting links live in `/classes_enrollments/{enrollmentId}/vault/meeting`. Students can only read the vault document after `payment_status == 'approved'` on the parent enrollment.
+6. **Verified Reviews Gate**: A review in `/reviews/{reviewId}` can only be created if the referenced `enrollment_id` exists, belongs to `student_id == request.auth.uid`, matches `provider_id`, has `payment_status == 'approved'`, and has `attendance_status == 'completed'`.
+7. **Master Gate for Subcollections**: Messages in `/chats/{chatId}/messages/{messageId}` require reading `/chats/{chatId}` to confirm `request.auth.uid` is `student_id` or `provider_id`.
+8. **Course Group Ownership**: Only the owning provider (or admin) can create, update, or delete `/course_groups/{groupId}`, while only the provider and listed `member_ids` can read them.
+9. **Relationship-Scoped Notification Isolation & Rate Limiting**: Notifications in `/notifications/{notificationId}` can only be read or marked as read by `recipient_id == request.auth.uid`. Client creation requires `sender_id == request.auth.uid`, `is_read == false`, a valid non-system `type`, and an existing verified relationship between sender and recipient (`chats/{related_id}`, `classes_enrollments/{related_id}`, `course_groups/{related_id}`, `support_tickets/{related_id}`, or self-targeted `class_reminder`). System/admin/comment alerts (`admin_notice`, `subscription_update`, `new_comment`) and bulk fan-outs execute strictly via Cloud Functions with per-sender rate limits.
+10. **Teacher-Only & Academy-Admin Student Dossier Isolation**: Financial ledger & Academy Admin private notes in `/classes_enrollments/{enrollmentId}/teacher_dossier/private` are readable/writable ONLY by `provider_id` (or admin). Assigned teachers (`assigned_teacher_uid`) and enrolled students receive `PERMISSION_DENIED`.
+11. **Assigned Teacher Academic Notes Isolation**: `/classes_enrollments/{enrollmentId}/teacher_dossier/teacher_notes` is readable/writable ONLY by `assigned_teacher_uid`, `provider_id`, or admin. Enrolled students receive `PERMISSION_DENIED`.
+12. **Academy Teacher Roster & Invite Isolation**: `/academy_teachers/{teacherId}` is owned by `academy_id == request.auth.uid` (who must hold `role == 'academy'`) or admin; linked/invited teachers (`teacher_uid == uid` or `invited_uid == uid`) may read their own membership entry and may ONLY self-link `teacher_uid`/`invite_status`/`joined_at` when invited or holding a valid active `/academy_invite_codes/{code}` matching `teacher_doc_id == teacherId`.
+13. **Email-Free Username Directory & Rate-Limited Resolution**: `/email_lookup/{emailHash}` and `/academy_invite_codes/{code}` allow exact-match `get` only (`list: if false`) and never expose raw email addresses. `/usernames/{username}` forbids storing `email`, blocks unauthenticated reads (`isSignedIn()` required for exact-get availability checks), and resolves login emails solely through the rate-limited `resolveUsernameToEmail` Cloud Function returning generic errors.
+14. **Paused Teacher Write Lock**: When an `/academy_teachers/{teacherId}` entry has `status == 'inactive'`, assigned teachers cannot modify encrypted meeting vaults, lesson logs, enrollment attendance, or academic notes for that enrollment.
+15. **Lesson Log Integrity**: Students can only create `auto_join` attendance logs when `payment_status == 'approved'` and cannot inject teacher follow-up fields (`lesson_summary`, `student_rating`, `homework_*`) or forge `assigned_teacher_uid`.
+16. **Parent–Student Link Code Isolation & 24h TTL**: `/parent_student_link_codes/{code}` requires exact 6-digit numeric format (`^[0-9]{6}$`), server-enforced 24h expiry (`expires_at <= request.time + duration.value(25, 'h')`), atomic single-use redemption paired with `/parent_student_links/{parentUid}_{studentUid}`, and creator authorization. Arbitrary listing of codes is blocked.
+17. **Parent Privacy Isolation**: Linked parents (`parent_student_links` with `status == 'active'`) gain strictly read-only visibility into their child's enrollments, attendance logs, package counts, reports, and homework attachments, while receiving `PERMISSION_DENIED` on `/classes_enrollments/{id}/teacher_dossier/private`, `/classes_enrollments/{id}/teacher_dossier/teacher_notes`, and `/classes_enrollments/{id}/vault/meeting`.
+18. **Isolated Provider Payment Instructions (`payment/info` & `payment_access`)**: `/users/{userId}/payment/info` is readable ONLY by the owner (`userId`), `isAdmin()`, or verified active users possessing a `/users/{userId}/payment_access/{request.auth.uid}` grant backed by a real shared chat or enrollment (`existsAfter` / `getAfter` verified in rules and mirrored server-side by Cloud Function triggers).
+19. **Verified Storage Reads**: Firebase Storage `/avatars/{userId}/{fileName}` and `/profile_attachments/{userId}/{fileName}` require `isSignedIn()` (`email_verified == true`), while `/subscriptions/`, `/receipts/`, `/chat_files/`, and `/homework_files/` remain strictly scoped to owner, metadata-authorized participants, or custom-claim `isAdmin()`.
+20. **Fail-Closed OTA Updates & Android Release Hardening**: Production web and Android release builds reject OTA delta manifests if `VITE_DELTA_PUBLIC_KEY` is missing or signature verification fails. Android sets `android:allowBackup="false"`, enables R8 minification/shrinking with explicit Capacitor/WebView/Firebase keep rules, and reads release signing credentials strictly from CI/environment variables.
+
+## 2. The "Dirty Dozen+" Attack Payloads (Expected: PERMISSION_DENIED)
+1. **Self-Admin Spoofing**: Unprivileged user creates `/users/{uid}` with `role: "super_admin"`.
+2. **Ghost Field Injection (Shadow Update)**: User updates `/users/{uid}` adding `is_verified: true`.
+3. **Self-Subscription Activation**: Instructor creates `/subscriptions/{subId}` with `status: "active"` instead of `"pending_approval"`.
+4. **Subscription Self-Approval Update**: Instructor updates `/subscriptions/{subId}` changing `status` to `"active"`.
+5. **Unverified Offer Listing**: Instructor with `subscription_status: "none"` creates `/listings/{id}` with `listing_type: "offer"`.
+6. **PII Cross-Read**: Signed-in user reads `/users/{otherUid}/private/info`.
+7. **Chat Snooping**: Third-party signed-in user reads `/chats/{chatId}/messages/{msgId}`.
+8. **Meeting Link Leak**: Student with `payment_status: "pending_approval"` reads `/classes_enrollments/{enrollmentId}/vault/meeting`.
+9. **Unverified Review Fraud**: Student creates `/reviews/{id}` referencing an uncompleted or unapproved enrollment.
+10. **Client Timestamp Forgery**: User creates `/listings/{id}` with backdated `created_at`.
+11. **Resource Poisoning**: Attacker writes a 10KB string into document ID or `title`.
+12. **Email Spoofing Without Verification**: User with `email_verified: false` attempts admin-level action.
+13. **Teacher Dossier Student Snooping**: Enrolled student attempts to read or write `/classes_enrollments/{enrollmentId}/teacher_dossier/private` or `teacher_notes`.
+14. **Lesson Log Follow-Up Forgery**: Student attempts to create `/classes_enrollments/{enrollmentId}/lesson_logs/{logId}` with `student_rating: 5` or `source: "manual_teacher"`.
+15. **Assigned Teacher Financial Escalation**: Assigned academy teacher attempts to read `/classes_enrollments/{enrollmentId}/teacher_dossier/private` or update `payment_status` / `package_total_sessions` / `assigned_teacher_uid`.
+16. **Non-Academy Teacher Roster Spoofing**: Non-academy user attempts to create `/academy_teachers/{id}` under an academy's UID.
+17. **Academy Teacher Hijack / Status Tampering**: Teacher attempts to update `status`, `academy_id`, or `private_notes` on `/academy_teachers/{id}` or steal an already-claimed `teacher_uid`.
+18. **Paused Academy Teacher Write Attempt**: Teacher whose `/academy_teachers/{id}` status is `'inactive'` attempts to overwrite `vault/meeting` or `lesson_logs` on that academy's enrollment.
+19. **Linked Parent Private Notes Snooping**: Linked parent attempts to read `/classes_enrollments/{enrollmentId}/teacher_dossier/private` or `teacher_notes`.
+20. **Forged Parent Link Without Valid 6-Digit Code**: Attacker creates `/parent_student_links/{attacker}_{victim}` without an active, non-expired `/parent_student_link_codes/{code}` atomically marked `used`.
+21. **Stranger Student Link Code Minting**: Arbitrary user creates `/parent_student_link_codes/123456` targeting a student they neither are nor teach.
+22. **Parent Enrollment Tampering**: Linked parent attempts to modify `package_total_sessions`, `payment_status`, or `attendance_status` on `/classes_enrollments/{enrollmentId}`.
+23. **Substitute Single-Session Date Isolation**: Single-session substitute teachers (`substitute_teacher_uid`) may upload links and submit evaluations strictly for `substitute_session_date`, cannot alter `assigned_teacher_uid` or permanent group fields, and lose access once cleared.
+24. **Academy-Only Silent Feedback Isolation**: `/session_quality_feedback/{feedbackId}` is strictly readable ONLY by the owning Academy Admin (`isAcademyAccount() && academy_id == request.auth.uid`), the submitting student (`student_id == request.auth.uid`), or `isAdmin()`, never by teachers or other students.
+25. **Immutable Course Group Auto-Attendance Logs**: `/course_groups/{groupId}/attendance_logs/{logId}` requires `student_id == request.auth.uid`, `request.auth.uid in parent.member_ids`, and `joined_at == request.time`, and rejects client updates or deletes.
+
+## 3. Additional Attack Payloads (35–50, Expected: PERMISSION_DENIED)
+35. **Substitute Other-Date Evaluation Forgery**: Substitute teacher assigned for `2026-11-27` attempts to create `/student_evaluations/{id}` with `session_date: "2026-11-28"`.
+36. **Substitute Group Ownership Hijack**: Substitute teacher attempts to update `assigned_teacher_uid` or `member_ids` on `/course_groups/{groupId}`.
+37. **Teacher Silent Feedback Snooping**: Assigned academy teacher attempts to `get` or `list` `/session_quality_feedback` for their academy or sessions.
+38. **Student Cross-Student Feedback Snooping**: Student B attempts to read Student A's `/session_quality_feedback/{id}` submission.
+39. **Unenrolled Silent Feedback Forgery**: Non-member user creates `/session_quality_feedback/{id}` targeting a group or unapproved enrollment.
+40. **Course Group Attendance Timestamp Forgery**: Student creates `/course_groups/{groupId}/attendance_logs/{logId}` with backdated `joined_at` or impersonating another student UID.
+41. **Subscription Quota & Plan Tampering**: User sets `listing_credits: 1000`, `subscription_plan: "annual"`, `free_listings_used: 0`, `free_listings_override: 99`, or `subscription_status: "active"` (directly or paired with credit decrement) on `/users/{uid}`.
+42. **Username Email Leak & Unauthenticated Scrape**: Unauthenticated client attempts `get` on `/usernames/{username}` or signed-in user writes `email` into `/usernames/{username}`.
+43. **Stranger Notification Spam**: User creates `/notifications/{id}` targeting a recipient with whom they have no shared chat, enrollment, group, or support ticket.
+44. **Forged System/Admin Notification**: Non-admin user creates `/notifications/{id}` with `type: "admin_notice"`, `"subscription_update"`, or `"new_comment"`.
+45. **Provider Payment Info Cross-Read**: Verified stranger with no chat or enrollment reads `/users/{providerUid}/payment/info`.
+46. **Forged Payment Access Grant**: Stranger attempts to create `/users/{providerUid}/payment_access/{strangerUid}` referencing another student's chat or a nonexistent enrollment.
+47. **Unverified Storage Read**: Unauthenticated or `email_verified: false` user reads `/avatars/{userId}/{fileName}` or `/profile_attachments/{userId}/{fileName}` via Storage API.
+48. **Unverified Custom-Claim Admin Escalation**: Account with custom claims `{ admin: true, role: 'super_admin' }` but `email_verified: false` attempts admin read/write in Firestore or Storage.
+49. **Unsigned/Tampered Production OTA Manifest**: Remote `delta-manifest.json` lacks a valid ECDSA P-256 signature or production build lacks `VITE_DELTA_PUBLIC_KEY`.
+50. **ADB Backup Extraction**: Attempting `adb backup` on Android APK (`android:allowBackup="false"` blocks extraction).

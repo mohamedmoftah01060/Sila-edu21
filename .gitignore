@@ -1,0 +1,38 @@
+node_modules/
+build/
+dist/
+server.js
+coverage/
+.DS_Store
+*.log
+*-debug.log
+
+# Environment files (keep template)
+.env*
+!.env.example
+
+# Cloud Functions
+functions/node_modules/
+functions/lib/
+
+# Android build outputs
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# Service account keys & private credentials
+*service-account*.json
+*serviceAccount*.json
+*firebase-adminsdk*.json
+google-services.json
+GoogleService-Info.plist
+*.pem
+*.key
+*.p12
+*.jks
+*.keystore

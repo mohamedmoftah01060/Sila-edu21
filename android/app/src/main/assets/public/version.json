@@ -1,0 +1,10 @@
+{
+  "version": "1.1.0",
+  "buildId": "1.1.0-1795630694366",
+  "builtAt": "2026-11-25T18:18:14.366Z",
+  "deltaManifestUrl": "/delta-manifest.json",
+  "minNativeVersion": "1.1.0",
+  "rolloutPercentage": 100,
+  "totalSize": 9568421,
+  "fileCount": 45
+}

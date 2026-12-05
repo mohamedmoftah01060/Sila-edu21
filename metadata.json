@@ -1,0 +1,8 @@
+{
+  "name": "Sila (صلة)",
+  "description": "Bilingual Non-Intermediated Educational Marketplace with SaaS instructor subscriptions, encrypted masked classrooms, activity analytics, and Super Admin governance.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

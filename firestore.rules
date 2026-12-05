@@ -1,0 +1,3748 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Connection check endpoint
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+      allow write: if false;
+    }
+
+    // Core helper primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidUsernameStr(uname) {
+      return uname is string &&
+        uname.size() >= 3 &&
+        uname.size() <= 30 &&
+        uname.matches('^[a-z0-9._]+$') &&
+        uname.matches('.*[a-z0-9].*');
+    }
+
+    function isValidSha256Hex(h) {
+      return h is string && h.size() == 64 && h.matches('^[a-f0-9]{64}$');
+    }
+
+    function isValidJoinCode(code) {
+      return code is string && code.size() >= 4 && code.size() <= 32 && code.matches('^[A-Z0-9_\\-]+$');
+    }
+
+    function isValidGroupInviteCode(code) {
+      return isValidJoinCode(code) && code.size() >= 8 && code.size() <= 16 && code[0:4] == 'GRP-';
+    }
+
+    function isValidNewGroupInviteCode(code) {
+      return isValidJoinCode(code) && code.size() == 14 && code[0:4] == 'GRP-';
+    }
+
+    function isValidSixDigitCode(code) {
+      return code is string && code.size() == 6 && code.matches('^[0-9]{6}$');
+    }
+
+    function isValidDateStr(d) {
+      return d is string && d.size() == 10 && d.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isSmallId(id) {
+      return id is string && id.size() <= 128;
+    }
+
+    function isOptionalSmallId(data, key) {
+      return !(key in data) || data[key] == null || isSmallId(data[key]);
+    }
+
+    function isAssignedTeacherActive(enr) {
+      return !('assigned_teacher_id' in enr) ||
+        !exists(/databases/$(database)/documents/academy_teachers/$(enr.assigned_teacher_id)) ||
+        get(/databases/$(database)/documents/academy_teachers/$(enr.assigned_teacher_id)).data.status == 'active';
+    }
+
+    function isSubstituteTeacherActive(docData) {
+      return !('substitute_teacher_id' in docData) ||
+        !exists(/databases/$(database)/documents/academy_teachers/$(docData.substitute_teacher_id)) ||
+        get(/databases/$(database)/documents/academy_teachers/$(docData.substitute_teacher_id)).data.status == 'active';
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // TRANSITIONAL (Phase 7 Item 8): remove isTransitionalBootstrapOwnerEmail() after set-admin-claim.ts is run in prod
+    function isTransitionalBootstrapOwnerEmail() {
+      return 'email' in request.auth.token &&
+        request.auth.token.email.lower() == 'moftahm7174@gmail.com';
+    }
+
+    function isAdminClaims() {
+      return request.auth.token.get('admin', false) == true ||
+        request.auth.token.get('role', '') == 'super_admin' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        isTransitionalBootstrapOwnerEmail();
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && isAdminClaims();
+    }
+
+    function isUserRecordActive(userData) {
+      return userData.get('is_deleted', false) == false && (
+        userData.get('account_status', 'active') == 'active' || (
+          userData.get('account_status', 'active') == 'suspended' &&
+          userData.get('suspended_until', request.time) < request.time
+        )
+      );
+    }
+
+    function isUserActiveOnly() {
+      return !exists(/databases/$(database)/documents/users/$(request.auth.uid)) ||
+        isUserRecordActive(get(/databases/$(database)/documents/users/$(request.auth.uid)).data);
+    }
+
+    function isGroupStaffUid(grp) {
+      return grp.provider_id == request.auth.uid ||
+        grp.get('assigned_teacher_uid', '') == request.auth.uid ||
+        grp.get('substitute_teacher_uid', '') == request.auth.uid;
+    }
+
+    function isEnrStaffOrStudent(enr) {
+      return enr.provider_id == request.auth.uid ||
+        ('assigned_teacher_uid' in enr && enr.assigned_teacher_uid == request.auth.uid) ||
+        ('substitute_teacher_uid' in enr && enr.substitute_teacher_uid == request.auth.uid) ||
+        enr.student_id == request.auth.uid;
+    }
+
+    function canWriteGroupEvalCreate(grp) {
+      return incoming().provider_id == grp.provider_id &&
+        incoming().academy_id == grp.provider_id &&
+        incoming().student_id in grp.member_ids &&
+        (!('original_teacher_uid' in incoming()) || ('assigned_teacher_uid' in grp && incoming().original_teacher_uid == grp.assigned_teacher_uid)) &&
+        (
+          grp.provider_id == request.auth.uid ||
+          ('assigned_teacher_uid' in grp && grp.assigned_teacher_uid == request.auth.uid && isAssignedTeacherActive(grp)) ||
+          (
+            'substitute_teacher_uid' in grp &&
+            grp.substitute_teacher_uid == request.auth.uid &&
+            isSubstituteTeacherActive(grp) &&
+            'substitute_session_date' in grp &&
+            incoming().session_date == grp.substitute_session_date &&
+            'is_substitute' in incoming() &&
+            incoming().is_substitute == true
+          )
+        );
+    }
+
+    function isSubstituteGroupEvalUpdateValid(grp) {
+      return 'substitute_teacher_uid' in grp &&
+        grp.substitute_teacher_uid == request.auth.uid &&
+        isSubstituteTeacherActive(grp) &&
+        'substitute_session_date' in grp &&
+        incoming().session_date == grp.substitute_session_date;
+    }
+
+    function canCreateEnrLessonLog(enrollmentId, enr) {
+      return incoming().enrollment_id == enrollmentId &&
+        incoming().listing_id == enr.listing_id &&
+        incoming().provider_id == enr.provider_id &&
+        incoming().student_id == enr.student_id &&
+        (!('assigned_teacher_uid' in incoming()) || ('assigned_teacher_uid' in enr && incoming().assigned_teacher_uid == enr.assigned_teacher_uid)) &&
+        enr.payment_status == 'approved' &&
+        (!('is_deleted' in enr) || enr.is_deleted == false) &&
+        (
+          (
+            incoming().student_id == request.auth.uid &&
+            incoming().source == 'auto_join' &&
+            incoming().attendance == 'present' &&
+            incoming().joined_at == request.time &&
+            !incoming().keys().hasAny([
+              'lesson_summary', 'student_rating', 'teacher_feedback',
+              'homework_title', 'homework_instructions', 'homework_due_at',
+              'homework_attachment_url', 'homework_attachment_name', 'homework_attachment_type',
+              'follow_up_updated_at', 'teacher_id', 'teacher_name', 'recorded_by_uid', 'recorded_by_name'
+            ])
+          ) ||
+          (
+            incoming().source == 'manual_teacher' &&
+            (
+              incoming().provider_id == request.auth.uid ||
+              ('assigned_teacher_uid' in enr && enr.assigned_teacher_uid == request.auth.uid && isAssignedTeacherActive(enr)) ||
+              ('substitute_teacher_uid' in enr && enr.substitute_teacher_uid == request.auth.uid && isSubstituteTeacherActive(enr) && incoming().recorded_by_uid == request.auth.uid && incoming().is_substitute == true)
+            )
+          )
+        );
+    }
+
+    function canReadEnrLessonLog(enr) {
+      return isEnrStaffOrStudent(enr) || isLinkedParentOf(enr.student_id);
+    }
+
+    function canUpdateEnrLessonLog(enr) {
+      return enr.provider_id == request.auth.uid ||
+        (
+          'assigned_teacher_uid' in enr &&
+          enr.assigned_teacher_uid == request.auth.uid &&
+          isAssignedTeacherActive(enr) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'attendance', 'lesson_summary', 'student_rating', 'teacher_feedback',
+            'homework_title', 'homework_instructions', 'homework_due_at',
+            'homework_attachment_url', 'homework_attachment_name', 'homework_attachment_type',
+            'homework_grade_status', 'homework_score', 'homework_max_score',
+            'homework_grade_feedback', 'homework_graded_at',
+            'homework_graded_by_uid', 'homework_graded_by_name',
+            'follow_up_updated_at', 'recorded_by_uid', 'recorded_by_name', 'updated_at'
+          ])
+        ) ||
+        (
+          'substitute_teacher_uid' in enr &&
+          enr.substitute_teacher_uid == request.auth.uid &&
+          isSubstituteTeacherActive(enr) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'attendance', 'lesson_summary', 'student_rating', 'teacher_feedback',
+            'homework_title', 'homework_instructions', 'homework_due_at',
+            'homework_attachment_url', 'homework_attachment_name', 'homework_attachment_type',
+            'follow_up_updated_at', 'recorded_by_uid', 'recorded_by_name', 'is_substitute', 'updated_at'
+          ]) &&
+          incoming().recorded_by_uid == request.auth.uid
+        ) ||
+        (
+          enr.student_id == request.auth.uid &&
+          enr.payment_status == 'approved' &&
+          (!('is_deleted' in enr) || enr.is_deleted == false) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'homework_submission_notes', 'homework_submission_url',
+            'homework_submission_name', 'homework_submission_type',
+            'homework_submitted_at', 'homework_submitted_by_uid',
+            'homework_grade_status', 'updated_at'
+          ]) &&
+          incoming().homework_submitted_by_uid == request.auth.uid &&
+          incoming().homework_submitted_at == request.time &&
+          (!('homework_grade_status' in incoming().diff(existing()).affectedKeys()) || incoming().homework_grade_status == 'pending')
+        );
+    }
+
+    function canReadEnrVault(enr) {
+      return (!('is_deleted' in enr) || enr.is_deleted == false) && (
+        enr.provider_id == request.auth.uid ||
+        ('assigned_teacher_uid' in enr && enr.assigned_teacher_uid == request.auth.uid && isAssignedTeacherActive(enr)) ||
+        ('substitute_teacher_uid' in enr && enr.substitute_teacher_uid == request.auth.uid && isSubstituteTeacherActive(enr)) ||
+        (enr.student_id == request.auth.uid && enr.payment_status == 'approved' && enr.attendance_status != 'completed')
+      );
+    }
+
+    function canWriteEnrVault(enr) {
+      return incoming().provider_id == enr.provider_id && (
+        enr.provider_id == request.auth.uid ||
+        ('assigned_teacher_uid' in enr && enr.assigned_teacher_uid == request.auth.uid && isAssignedTeacherActive(enr)) ||
+        ('substitute_teacher_uid' in enr && enr.substitute_teacher_uid == request.auth.uid && isSubstituteTeacherActive(enr))
+      );
+    }
+
+    function canReadEnrDossier(docId, enr) {
+      return (docId == 'private' && enr.provider_id == request.auth.uid) ||
+        (docId == 'teacher_notes' && (enr.provider_id == request.auth.uid || ('assigned_teacher_uid' in enr && enr.assigned_teacher_uid == request.auth.uid)));
+    }
+
+    function canWriteEnrDossier(docId, enr) {
+      return incoming().provider_id == enr.provider_id &&
+        incoming().student_id == enr.student_id && (
+          (docId == 'private' && isValidTeacherDossier(incoming()) && incoming().provider_id == request.auth.uid) ||
+          (
+            docId == 'teacher_notes' &&
+            isValidTeacherAcademicNote(incoming()) &&
+            incoming().author_uid == request.auth.uid &&
+            (!('assigned_teacher_uid' in incoming()) || ('assigned_teacher_uid' in enr && incoming().assigned_teacher_uid == enr.assigned_teacher_uid)) &&
+            (enr.provider_id == request.auth.uid || ('assigned_teacher_uid' in enr && enr.assigned_teacher_uid == request.auth.uid && isAssignedTeacherActive(enr)))
+          )
+        );
+    }
+
+    function canReadGroupVault(grp) {
+      return (!('is_deleted' in grp) || grp.is_deleted == false) && (
+        grp.provider_id == request.auth.uid ||
+        ('assigned_teacher_uid' in grp && grp.assigned_teacher_uid == request.auth.uid && isAssignedTeacherActive(grp)) ||
+        ('substitute_teacher_uid' in grp && grp.substitute_teacher_uid == request.auth.uid && isSubstituteTeacherActive(grp)) ||
+        request.auth.uid in grp.member_ids
+      );
+    }
+
+    function canWriteGroupVault(grp) {
+      return incoming().provider_id == grp.provider_id && (
+        grp.provider_id == request.auth.uid ||
+        ('assigned_teacher_uid' in grp && grp.assigned_teacher_uid == request.auth.uid && isAssignedTeacherActive(grp)) ||
+        ('substitute_teacher_uid' in grp && grp.substitute_teacher_uid == request.auth.uid && isSubstituteTeacherActive(grp))
+      );
+    }
+
+    function canReadGroupAttendance(grp) {
+      return isGroupStaffUid(grp) ||
+        (existing().student_id == request.auth.uid && request.auth.uid in grp.member_ids);
+    }
+
+    function canReadGroupPointEvents(grp) {
+      return isGroupStaffUid(grp) ||
+        (request.auth.uid in grp.member_ids && grp.get('showLeaderboard', true) == true);
+    }
+
+    function canWriteGroupPointEvent(grp) {
+      return incoming().providerId == grp.provider_id &&
+        incoming().studentId in grp.member_ids && (
+          isGroupStaffUid(grp) ||
+          isAdmin() || (
+            incoming().studentId == request.auth.uid &&
+            incoming().action in ['attendance', 'homework'] &&
+            incoming().points == 10
+          )
+        );
+    }
+
+    function isChatParticipant(chat) {
+      return chat.student_id == request.auth.uid || chat.provider_id == request.auth.uid;
+    }
+
+    function canReadListingComment(lst) {
+      return lst.status == 'active' ||
+        (isVerifiedUser() && (lst.creator_id == request.auth.uid || isAdmin()));
+    }
+
+    function canReadMeetingRoomVault(rm) {
+      return (!('is_deleted' in rm) || rm.is_deleted == false) && (
+        rm.sender_id == request.auth.uid ||
+        request.auth.uid in rm.recipient_ids
+      );
+    }
+
+    function canCreateEnrQualityFeedback(enr) {
+      return enr.student_id == request.auth.uid &&
+        enr.payment_status == 'approved' &&
+        enr.provider_id == incoming().academy_id;
+    }
+
+    function canCreateGroupQualityFeedback(grp) {
+      return request.auth.uid in grp.member_ids &&
+        grp.provider_id == incoming().academy_id;
+    }
+
+    function canCreateVerifiedReview(enr) {
+      return enr.student_id == request.auth.uid &&
+        enr.provider_id == incoming().provider_id &&
+        enr.payment_status == 'approved' &&
+        enr.attendance_status == 'completed';
+    }
+
+    function canCreateVerifiedMarketplaceRating(enr) {
+      return enr.student_id == request.auth.uid &&
+        enr.provider_id == incoming().provider_id &&
+        (!('is_deleted' in enr) || enr.is_deleted == false) &&
+        enr.payment_status == 'approved' &&
+        (enr.attendance_status in ['attended', 'completed'] || enr.get('sessions_consumed', 0) >= 1) &&
+        (incoming().target_type == 'provider' || enr.listing_id == incoming().listing_id);
+    }
+
+    function isValidActiveOfferListing(lst, providerId) {
+      return lst.status == 'active' &&
+        lst.get('is_deleted', false) == false &&
+        lst.listing_type == 'offer' &&
+        lst.creator_id == providerId &&
+        lst.current_participants < lst.max_capacity;
+    }
+
+    function isEnrPaymentNotifSender(enr, recipientId) {
+      return enr.student_id == recipientId && (
+        enr.provider_id == request.auth.uid ||
+        enr.get('assigned_teacher_uid', '') == request.auth.uid
+      );
+    }
+
+    function isUidInEnrollmentNotif(enr, uid) {
+      return enr.student_id == uid ||
+        enr.provider_id == uid ||
+        enr.get('assigned_teacher_uid', '') == uid ||
+        enr.get('substitute_teacher_uid', '') == uid ||
+        uid in enr.get('linked_parent_ids', []);
+    }
+
+    function isUidInCourseGroupNotif(grp, uid) {
+      return grp.provider_id == uid ||
+        grp.get('assigned_teacher_uid', '') == uid ||
+        grp.get('substitute_teacher_uid', '') == uid ||
+        uid in grp.get('member_ids', []);
+    }
+
+    function isUidInAcademyTeacherNotif(td, uid) {
+      return td.academy_id == uid ||
+        td.get('teacher_uid', '') == uid ||
+        td.get('invited_uid', '') == uid;
+    }
+
+    function isChatNotifRelationship(chatId, recipientId) {
+      return exists(/databases/$(database)/documents/chats/$(chatId)) && (
+        (
+          get(/databases/$(database)/documents/chats/$(chatId)).data.student_id == request.auth.uid &&
+          get(/databases/$(database)/documents/chats/$(chatId)).data.provider_id == recipientId
+        ) || (
+          get(/databases/$(database)/documents/chats/$(chatId)).data.provider_id == request.auth.uid &&
+          get(/databases/$(database)/documents/chats/$(chatId)).data.student_id == recipientId
+        )
+      );
+    }
+
+    function isEnrollmentNotifRelationship(enrId, recipientId) {
+      return exists(/databases/$(database)/documents/classes_enrollments/$(enrId)) &&
+        isUidInEnrollmentNotif(get(/databases/$(database)/documents/classes_enrollments/$(enrId)).data, request.auth.uid) &&
+        isUidInEnrollmentNotif(get(/databases/$(database)/documents/classes_enrollments/$(enrId)).data, recipientId);
+    }
+
+    function isGroupNotifRelationship(groupId, recipientId) {
+      return exists(/databases/$(database)/documents/course_groups/$(groupId)) &&
+        isUidInCourseGroupNotif(get(/databases/$(database)/documents/course_groups/$(groupId)).data, request.auth.uid) &&
+        isUidInCourseGroupNotif(get(/databases/$(database)/documents/course_groups/$(groupId)).data, recipientId);
+    }
+
+    function isAcademyTeacherNotifRelationship(teacherDocId, recipientId) {
+      return exists(/databases/$(database)/documents/academy_teachers/$(teacherDocId)) &&
+        isUidInAcademyTeacherNotif(get(/databases/$(database)/documents/academy_teachers/$(teacherDocId)).data, request.auth.uid) &&
+        isUidInAcademyTeacherNotif(get(/databases/$(database)/documents/academy_teachers/$(teacherDocId)).data, recipientId);
+    }
+
+    function isParentLinkNotifRelationship(linkId, recipientId) {
+      return exists(/databases/$(database)/documents/parent_student_links/$(linkId)) &&
+        get(/databases/$(database)/documents/parent_student_links/$(linkId)).data.get('status', '') == 'active' && (
+          (
+            get(/databases/$(database)/documents/parent_student_links/$(linkId)).data.parent_uid == request.auth.uid &&
+            get(/databases/$(database)/documents/parent_student_links/$(linkId)).data.student_uid == recipientId
+          ) || (
+            get(/databases/$(database)/documents/parent_student_links/$(linkId)).data.student_uid == request.auth.uid &&
+            get(/databases/$(database)/documents/parent_student_links/$(linkId)).data.parent_uid == recipientId
+          )
+        );
+    }
+
+    function isMeetingRoomNotifRelationship(roomId, recipientId) {
+      return exists(/databases/$(database)/documents/meeting_rooms/$(roomId)) && (
+        get(/databases/$(database)/documents/meeting_rooms/$(roomId)).data.sender_id == request.auth.uid ||
+        request.auth.uid in get(/databases/$(database)/documents/meeting_rooms/$(roomId)).data.get('recipient_ids', [])
+      ) && (
+        get(/databases/$(database)/documents/meeting_rooms/$(roomId)).data.sender_id == recipientId ||
+        recipientId in get(/databases/$(database)/documents/meeting_rooms/$(roomId)).data.get('recipient_ids', [])
+      );
+    }
+
+    function isSupportTicketNotifRelationship(ticketId, recipientId) {
+      return exists(/databases/$(database)/documents/support_tickets/$(ticketId)) && (
+        (
+          get(/databases/$(database)/documents/support_tickets/$(ticketId)).data.studentId == request.auth.uid &&
+          get(/databases/$(database)/documents/support_tickets/$(ticketId)).data.academyId == recipientId
+        ) || (
+          get(/databases/$(database)/documents/support_tickets/$(ticketId)).data.academyId == request.auth.uid &&
+          get(/databases/$(database)/documents/support_tickets/$(ticketId)).data.studentId == recipientId
+        )
+      );
+    }
+
+    function canCreateNotificationDoc(n) {
+      return (
+        n.type in ['admin_notice', 'subscription_update', 'new_comment']
+          ? isAdmin()
+          : n.recipient_id == request.auth.uid
+            ? n.type in ['class_reminder', 'group_added']
+            : (
+                'related_id' in n &&
+                isValidId(n.related_id) && (
+                  (n.type in ['new_chat', 'new_message'] && (isChatNotifRelationship(n.related_id, n.recipient_id) || isAdmin())) ||
+                  (n.type == 'new_enrollment' && (isEnrollmentNotifRelationship(n.related_id, n.recipient_id) || isAdmin())) ||
+                  (
+                    n.type == 'payment_approved' && (
+                      (
+                        exists(/databases/$(database)/documents/classes_enrollments/$(n.related_id)) &&
+                        isEnrPaymentNotifSender(get(/databases/$(database)/documents/classes_enrollments/$(n.related_id)).data, n.recipient_id)
+                      ) || isAdmin()
+                    )
+                  ) ||
+                  (n.type == 'group_added' && (
+                    isGroupNotifRelationship(n.related_id, n.recipient_id) ||
+                    isAcademyTeacherNotifRelationship(n.related_id, n.recipient_id) ||
+                    isParentLinkNotifRelationship(n.related_id, n.recipient_id) ||
+                    isAdmin()
+                  )) ||
+                  (n.type == 'class_reminder' && (
+                    isEnrollmentNotifRelationship(n.related_id, n.recipient_id) ||
+                    isGroupNotifRelationship(n.related_id, n.recipient_id) ||
+                    isMeetingRoomNotifRelationship(n.related_id, n.recipient_id) ||
+                    isAdmin()
+                  )) ||
+                  (n.type == 'general' && (
+                    isEnrollmentNotifRelationship(n.related_id, n.recipient_id) ||
+                    isGroupNotifRelationship(n.related_id, n.recipient_id) ||
+                    isSupportTicketNotifRelationship(n.related_id, n.recipient_id) ||
+                    isMeetingRoomNotifRelationship(n.related_id, n.recipient_id)
+                  ))
+                )
+              )
+      );
+    }
+
+    function canCreateStoredFileChunk(sf) {
+      return sf.owner_id == request.auth.uid &&
+        incoming().index < sf.chunk_count;
+    }
+
+    function canCreateGroupAttendance(grp) {
+      return incoming().provider_id == grp.provider_id &&
+        (!('is_deleted' in grp) || grp.is_deleted == false) &&
+        request.auth.uid in grp.member_ids;
+    }
+
+    function canReadCourseGroupChat(grp) {
+      return isGroupStaffUid(grp) ||
+        (request.auth.uid in grp.member_ids && grp.get('is_deleted', false) == false);
+    }
+
+    function canManageCourseGroupChat(grp) {
+      return grp.provider_id == request.auth.uid ||
+        (grp.get('assigned_teacher_uid', '') == request.auth.uid && isAssignedTeacherActive(grp));
+    }
+
+    function canCreateGroupInviteDoc(grp) {
+      return grp.provider_id == incoming().providerId && (
+        incoming().providerId == request.auth.uid ||
+        grp.get('assigned_teacher_uid', '') == request.auth.uid
+      );
+    }
+
+    function canCreateCourseGroupChatMessage(grp) {
+      return grp.get('is_deleted', false) == false && (
+        (grp.provider_id == request.auth.uid && incoming().senderRole == 'academy') ||
+        (
+          incoming().senderRole == 'teacher' && (
+            (grp.get('assigned_teacher_uid', '') == request.auth.uid && isAssignedTeacherActive(grp)) ||
+            (grp.get('substitute_teacher_uid', '') == request.auth.uid && isSubstituteTeacherActive(grp))
+          )
+        ) ||
+        (
+          request.auth.uid in grp.member_ids &&
+          grp.get('isChatMuted', false) == false &&
+          incoming().senderRole == 'student' &&
+          incoming().isSystemNotice == false
+        )
+      );
+    }
+
+    function hasActiveListingSubscription(u) {
+      return !subscriptionsEnabled() || (
+        u.get('subscription_status', 'none') == 'active' && (
+          u.get('subscription_plan', 'none') == 'annual' ||
+          (u.get('subscription_plan', 'none') in ['per_listing', 'monthly'] && !('listing_credits' in u))
+        )
+      );
+    }
+
+    function canCreateOfferByUser(u) {
+      return u.get('role', 'student') in ['instructor', 'academy'] &&
+        hasActiveListingSubscription(u);
+    }
+
+    function isLinkCodeIssuableEnr(enr) {
+      return enr.student_id == incoming().student_uid && (
+        enr.provider_id == request.auth.uid ||
+        ('assigned_teacher_uid' in enr && enr.assigned_teacher_uid == request.auth.uid && isAssignedTeacherActive(enr))
+      );
+    }
+
+    function isValidLinkCodeStateForCreate(codeDoc, codeAfter, studentUid) {
+      return codeDoc.status == 'active' &&
+        codeDoc.expires_at > request.time &&
+        codeDoc.student_uid == studentUid &&
+        codeAfter.status == 'used' &&
+        codeAfter.used_by_parent_uid == request.auth.uid;
+    }
+
+    function isParentLinkCreatedAfter(linkAfter, studentUid) {
+      return linkAfter.status == 'active' &&
+        linkAfter.parent_uid == request.auth.uid &&
+        linkAfter.student_uid == studentUid;
+    }
+
+    function isAcademyAccount() {
+      return isVerifiedUser() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'academy';
+    }
+
+    function isParentUser() {
+      return isVerifiedUser() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'parent';
+    }
+
+    function isLinkedParentOf(studentUid) {
+      return isVerifiedUser() &&
+        isValidId(studentUid) &&
+        exists(/databases/$(database)/documents/parent_student_links/$(request.auth.uid + '_' + studentUid)) &&
+        get(/databases/$(database)/documents/parent_student_links/$(request.auth.uid + '_' + studentUid)).data.status == 'active';
+    }
+
+    function subscriptionsEnabled() {
+      return !exists(/databases/$(database)/documents/platform_settings/subscriptions) ||
+        get(/databases/$(database)/documents/platform_settings/subscriptions).data.subscriptions_enabled == true;
+    }
+
+    function autoUnlockEnabled() {
+      return false;
+    }
+
+    function freeListingsEnabled() {
+      return exists(/databases/$(database)/documents/platform_settings/subscriptions) &&
+        'free_listings_enabled' in get(/databases/$(database)/documents/platform_settings/subscriptions).data &&
+        get(/databases/$(database)/documents/platform_settings/subscriptions).data.free_listings_enabled == true;
+    }
+
+    function globalFreeListingsLimit() {
+      return exists(/databases/$(database)/documents/platform_settings/subscriptions) &&
+        'free_listings_limit' in get(/databases/$(database)/documents/platform_settings/subscriptions).data
+        ? get(/databases/$(database)/documents/platform_settings/subscriptions).data.free_listings_limit
+        : 0;
+    }
+
+    function matchesConfiguredPrice(data) {
+      return !exists(/databases/$(database)/documents/platform_settings/subscriptions) || (
+        (data.plan_type in ['per_listing', 'monthly'] && data.price_amount == get(/databases/$(database)/documents/platform_settings/subscriptions).data.monthly_price) ||
+        (data.plan_type == 'annual' && data.price_amount == get(/databases/$(database)/documents/platform_settings/subscriptions).data.annual_price)
+      );
+    }
+
+    function matchesConfiguredClaimPrice(data) {
+      return !exists(/databases/$(database)/documents/platform_settings/subscriptions) || (
+        (data.plan_type in ['per_listing', 'monthly'] && data.amount == get(/databases/$(database)/documents/platform_settings/subscriptions).data.monthly_price) ||
+        (data.plan_type == 'annual' && data.amount == get(/databases/$(database)/documents/platform_settings/subscriptions).data.annual_price)
+      );
+    }
+
+    function matchesConfiguredMethod(data) {
+      return !exists(/databases/$(database)/documents/platform_settings/subscriptions) ||
+        data.payment_method in get(/databases/$(database)/documents/platform_settings/subscriptions).data.allowed_payment_methods;
+    }
+
+    function isValidProfileAttachment(item) {
+      return item is map &&
+        item.keys().hasAll(['url', 'name', 'content_type']) &&
+        item.keys().hasOnly(['url', 'name', 'content_type']) &&
+        item.url is string && item.url.size() >= 1 && item.url.size() <= 250000 &&
+        item.name is string && item.name.size() >= 1 && item.name.size() <= 640 &&
+        item.content_type is string && item.content_type.size() >= 1 && item.content_type.size() <= 160;
+    }
+
+    // Validation Blueprints
+    function isValidUser(data) {
+      return data.keys().hasAll([
+        'uid', 'role', 'full_name', 'country', 'city', 'timezone',
+        'is_verified', 'disclaimer_accepted', 'subscription_status',
+        'subscription_plan', 'created_at', 'updated_at'
+      ]) &&
+      data.keys().hasOnly([
+        'uid', 'role', 'full_name', 'displayName', 'username', 'usernameNormalized', 'avatar_url', 'country', 'city', 'timezone',
+        'bio', 'gender', 'experiences', 'certificates', 'certificates_attachments',
+        'academy_licenses', 'academy_licenses_attachments', 'intro_video', 'payment_info',
+        'working_days', 'working_hours', 'is_verified', 'email_verified', 'disclaimer_accepted', 'terms_accepted',
+        'privacy_accepted', 'profile_setup_status', 'subscription_status', 'subscription_plan', 'listing_credits',
+        'free_listings_used', 'free_listings_override',
+        'active_subscription_id', 'academy_branches', 'academy_staff',
+        'account_status', 'suspended_until', 'moderation_reason', 'moderated_at', 'moderated_by',
+        'is_deleted', 'deleted_at', 'deleted_by', 'delete_reason', 'pre_delete_account_status',
+        'last_login_at', 'created_at', 'updated_at'
+      ]) &&
+      isSmallId(data.uid) &&
+      data.role in ['super_admin', 'student', 'parent', 'instructor', 'academy'] &&
+      data.full_name is string && data.full_name.size() >= 2 && data.full_name.size() <= 480 &&
+      (!('displayName' in data) || (data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 480)) &&
+      (!('username' in data) || isValidUsernameStr(data.username)) &&
+      (!('usernameNormalized' in data) || (
+        isValidUsernameStr(data.usernameNormalized) &&
+        (!('username' in data) || data.usernameNormalized == data.username)
+      )) &&
+      (!('avatar_url' in data) || (data.avatar_url is string && data.avatar_url.size() <= 250000)) &&
+      data.country is string && data.country.size() <= 320 &&
+      data.city is string && data.city.size() <= 320 &&
+      data.timezone is string && data.timezone.size() >= 2 && data.timezone.size() <= 320 &&
+      (!('bio' in data) || (data.bio is string && data.bio.size() <= 12000)) &&
+      (!('gender' in data) || data.gender in ['male', 'female', 'prefer_not_to_say']) &&
+      (!('experiences' in data) || (data.experiences is string && data.experiences.size() <= 8000)) &&
+      (!('certificates' in data) || (data.certificates is string && data.certificates.size() <= 8000)) &&
+      (!('certificates_attachments' in data) || (
+        data.certificates_attachments is list &&
+        data.certificates_attachments.size() <= 10 &&
+        (data.certificates_attachments.size() == 0 || isValidProfileAttachment(data.certificates_attachments[0]))
+      )) &&
+      (!('academy_licenses' in data) || (data.academy_licenses is string && data.academy_licenses.size() <= 8000)) &&
+      (!('academy_licenses_attachments' in data) || (
+        data.academy_licenses_attachments is list &&
+        data.academy_licenses_attachments.size() <= 10 &&
+        (data.academy_licenses_attachments.size() == 0 || isValidProfileAttachment(data.academy_licenses_attachments[0]))
+      )) &&
+      (!('intro_video' in data) || data.intro_video == null || isValidProfileAttachment(data.intro_video)) &&
+      (!('payment_info' in data) || data.payment_info == null || (data.payment_info is string && data.payment_info.size() <= 6000)) &&
+      (!('working_days' in data) || (
+        data.working_days is list &&
+        data.working_days.size() <= 7 &&
+        (data.working_days.size() == 0 || (data.working_days[0] is string && data.working_days[0].size() <= 120))
+      )) &&
+      (!('working_hours' in data) || data.working_hours == null || (data.working_hours is string && data.working_hours.size() <= 640)) &&
+      data.is_verified is bool &&
+      (!('email_verified' in data) || data.email_verified is bool) &&
+      data.disclaimer_accepted is bool &&
+      (!('terms_accepted' in data) || data.terms_accepted is bool) &&
+      (!('privacy_accepted' in data) || data.privacy_accepted is bool) &&
+      (!('profile_setup_status' in data) || data.profile_setup_status in ['pending', 'skipped', 'completed']) &&
+      data.subscription_status in ['none', 'pending_approval', 'active', 'expired', 'rejected'] &&
+      data.subscription_plan in ['none', 'per_listing', 'monthly', 'annual'] &&
+      (!('listing_credits' in data) || (data.listing_credits is number && data.listing_credits >= 0 && data.listing_credits <= 1000)) &&
+      (!('free_listings_used' in data) || (data.free_listings_used is number && data.free_listings_used >= 0 && data.free_listings_used <= 10000)) &&
+      (!('free_listings_override' in data) || (data.free_listings_override is number && data.free_listings_override >= -1 && data.free_listings_override <= 1000)) &&
+      isOptionalSmallId(data, 'active_subscription_id') &&
+      (!('academy_branches' in data) || (
+        data.academy_branches is list &&
+        data.academy_branches.size() <= 10 &&
+        (data.academy_branches.size() == 0 || (data.academy_branches[0] is string && data.academy_branches[0].size() <= 480))
+      )) &&
+      (!('academy_staff' in data) || (
+        data.academy_staff is list &&
+        data.academy_staff.size() <= 20 &&
+        (data.academy_staff.size() == 0 || (data.academy_staff[0] is string && data.academy_staff[0].size() <= 480))
+      )) &&
+      (!('account_status' in data) || data.account_status in ['active', 'suspended', 'banned']) &&
+      (!('suspended_until' in data) || data.suspended_until == null || data.suspended_until is timestamp) &&
+      (!('is_deleted' in data) || data.is_deleted is bool) &&
+      (!('is_deleted' in data) || data.is_deleted == false || data.subscription_status != 'active') &&
+      (!('last_login_at' in data) || data.last_login_at is timestamp) &&
+      data.created_at is timestamp &&
+      data.updated_at is timestamp;
+    }
+
+    function isValidPrivateInfo(data) {
+      return data.keys().hasAll(['uid', 'email', 'phone', 'updated_at']) &&
+        data.keys().hasOnly([
+          'uid', 'email', 'phone', 'username', 'usernameNormalized', 'recovery_code',
+          'last_login_at', 'notifications_last_checked_at', 'updated_at'
+        ]) &&
+        isSmallId(data.uid) &&
+        data.email is string && data.email.size() <= 320 &&
+        data.phone is string && data.phone.size() <= 160 &&
+        (!('username' in data) || isValidUsernameStr(data.username)) &&
+        (!('usernameNormalized' in data) || isValidUsernameStr(data.usernameNormalized)) &&
+        (!('recovery_code' in data) || (data.recovery_code is string && data.recovery_code.size() >= 4 && data.recovery_code.size() <= 128)) &&
+        (!('last_login_at' in data) || data.last_login_at is timestamp) &&
+        (!('notifications_last_checked_at' in data) || data.notifications_last_checked_at is timestamp) &&
+        data.updated_at is timestamp;
+    }
+
+    function isValidUserPaymentInfo(data) {
+      return data.keys().hasAll(['uid', 'payment_info', 'updated_at']) &&
+        data.keys().hasOnly(['uid', 'payment_info', 'updated_at']) &&
+        isSmallId(data.uid) &&
+        data.payment_info is string && data.payment_info.size() <= 6000 &&
+        data.updated_at is timestamp;
+    }
+
+    function isValidPaymentAccessDoc(data, userId, viewerUid) {
+      return data.keys().hasAll(['provider_id', 'student_id', 'source_type', 'source_id', 'updated_at']) &&
+        data.keys().hasOnly(['provider_id', 'student_id', 'source_type', 'source_id', 'created_at', 'updated_at']) &&
+        data.provider_id == userId &&
+        data.student_id == viewerUid &&
+        data.source_type in ['chat', 'enrollment'] &&
+        isValidId(data.source_id) &&
+        data.updated_at is timestamp &&
+        (!('created_at' in data) || data.created_at is timestamp) &&
+        (
+          (
+            data.source_type == 'chat' &&
+            existsAfter(/databases/$(database)/documents/chats/$(data.source_id)) &&
+            getAfter(/databases/$(database)/documents/chats/$(data.source_id)).data.student_id == viewerUid &&
+            getAfter(/databases/$(database)/documents/chats/$(data.source_id)).data.provider_id == userId
+          ) ||
+          (
+            data.source_type == 'enrollment' &&
+            existsAfter(/databases/$(database)/documents/classes_enrollments/$(data.source_id)) &&
+            getAfter(/databases/$(database)/documents/classes_enrollments/$(data.source_id)).data.student_id == viewerUid &&
+            getAfter(/databases/$(database)/documents/classes_enrollments/$(data.source_id)).data.provider_id == userId
+          )
+        );
+    }
+
+    function isValidUserModerationInfo(data) {
+      return data.keys().hasAll(['uid', 'updated_at']) &&
+        data.keys().hasOnly([
+          'uid', 'suspended_until', 'moderation_reason', 'moderated_at', 'moderated_by',
+          'deleted_at', 'deleted_by', 'delete_reason', 'pre_delete_account_status', 'updated_at'
+        ]) &&
+        isSmallId(data.uid) &&
+        (!('suspended_until' in data) || data.suspended_until is timestamp) &&
+        (!('moderation_reason' in data) || (data.moderation_reason is string && data.moderation_reason.size() <= 600)) &&
+        (!('moderated_at' in data) || data.moderated_at is timestamp) &&
+        isOptionalSmallId(data, 'moderated_by') &&
+        (!('deleted_at' in data) || data.deleted_at is timestamp) &&
+        isOptionalSmallId(data, 'deleted_by') &&
+        (!('delete_reason' in data) || (data.delete_reason is string && data.delete_reason.size() <= 600)) &&
+        (!('pre_delete_account_status' in data) || data.pre_delete_account_status in ['active', 'suspended', 'banned']) &&
+        data.updated_at is timestamp;
+    }
+
+    function isValidUsernameDoc(data) {
+      return data.keys().hasAll(['uid', 'username', 'created_at', 'updated_at']) &&
+        data.keys().hasOnly(['uid', 'username', 'usernameNormalized', 'created_at', 'updated_at']) &&
+        !('email' in data) &&
+        isSmallId(data.uid) &&
+        isValidUsernameStr(data.username) &&
+        (!('usernameNormalized' in data) || data.usernameNormalized == data.username) &&
+        data.created_at is timestamp &&
+        data.updated_at is timestamp;
+    }
+
+    function isValidChildProfile(data) {
+      return data.keys().hasAll(['parent_id', 'full_name', 'age', 'grade_level', 'created_at']) &&
+        data.keys().hasOnly(['parent_id', 'full_name', 'age', 'grade_level', 'learning_goals', 'created_at']) &&
+        isSmallId(data.parent_id) &&
+        data.full_name is string && data.full_name.size() >= 2 && data.full_name.size() <= 400 &&
+        data.age is number && data.age >= 3 && data.age <= 25 &&
+        data.grade_level is string && data.grade_level.size() >= 1 && data.grade_level.size() <= 320 &&
+        (!('learning_goals' in data) || (data.learning_goals is string && data.learning_goals.size() <= 2000)) &&
+        data.created_at is timestamp;
+    }
+
+    function isValidActivityLog(data) {
+      return data.keys().hasAll(['user_id', 'action_type', 'summary', 'metadata', 'created_at']) &&
+        data.keys().hasOnly(['user_id', 'action_type', 'summary', 'metadata', 'created_at']) &&
+        isSmallId(data.user_id) &&
+        data.action_type is string && data.action_type.size() >= 2 && data.action_type.size() <= 160 &&
+        data.summary is string && data.summary.size() >= 2 && data.summary.size() <= 1200 &&
+        data.metadata is map && data.metadata.size() <= 15 &&
+        data.created_at is timestamp;
+    }
+
+    function isValidSubscriptionSettings(data) {
+      return data.keys().hasAll([
+        'subscriptions_enabled', 'auto_unlock_enabled', 'currency',
+        'monthly_price', 'monthly_duration_days', 'annual_price', 'annual_duration_days',
+        'allowed_payment_methods', 'collection_account', 'collection_recipient',
+        'collection_instructions', 'updated_by', 'updated_at'
+      ]) &&
+      data.keys().hasOnly([
+        'subscriptions_enabled', 'auto_unlock_enabled',
+        'free_listings_enabled', 'free_listings_limit', 'paid_listing_duration_unit',
+        'currency',
+        'monthly_price', 'monthly_duration_days', 'annual_price', 'annual_duration_days',
+        'allowed_payment_methods', 'collection_mode', 'collection_payment_url',
+        'collection_account', 'collection_recipient',
+        'collection_instructions', 'updated_by', 'updated_at'
+      ]) &&
+      data.subscriptions_enabled is bool &&
+      data.auto_unlock_enabled is bool &&
+      (!('free_listings_enabled' in data) || data.free_listings_enabled is bool) &&
+      (!('free_listings_limit' in data) || (data.free_listings_limit is number && data.free_listings_limit >= 0 && data.free_listings_limit <= 1000)) &&
+      (!('paid_listing_duration_unit' in data) || data.paid_listing_duration_unit in ['monthly', 'annual', 'both']) &&
+      data.monthly_price is number && data.monthly_price >= 0 && data.monthly_price <= 1000000 &&
+      data.monthly_duration_days is number && data.monthly_duration_days >= 1 && data.monthly_duration_days <= 3650 &&
+      data.annual_price is number && data.annual_price >= 0 && data.annual_price <= 1000000 &&
+      data.annual_duration_days is number && data.annual_duration_days >= 1 && data.annual_duration_days <= 3650 &&
+      data.allowed_payment_methods is list &&
+      data.allowed_payment_methods.size() >= 1 &&
+      data.allowed_payment_methods.size() <= 3 &&
+      data.allowed_payment_methods[0] in ['vodafone_cash', 'instapay', 'bank_transfer'] &&
+      (!('collection_mode' in data) || data.collection_mode in ['link', 'account']) &&
+      isSmallId(data.updated_by) &&
+      data.updated_at is timestamp;
+    }
+
+    function isValidAppReleaseConfig(data) {
+      return data.keys().hasAll([
+        'latest_version', 'min_supported_version', 'force_update',
+        'release_notes_ar', 'release_notes_en', 'android_update_url',
+        'web_reload_recommended', 'updated_by', 'updated_at'
+      ]) &&
+      data.keys().hasOnly([
+        'latest_version', 'min_supported_version', 'force_update',
+        'release_notes_ar', 'release_notes_en', 'critical_reason_ar', 'critical_reason_en',
+        'android_update_url', 'web_reload_recommended', 'updated_by', 'updated_at'
+      ]) &&
+      data.latest_version is string &&
+      data.min_supported_version is string &&
+      data.force_update is bool &&
+      data.web_reload_recommended is bool &&
+      isSmallId(data.updated_by) &&
+      data.updated_at is timestamp;
+    }
+
+    function isValidContactLinksConfig(data) {
+      return data.keys().hasAll([
+        'facebook_url', 'instagram_url', 'x_url', 'youtube_url',
+        'tiktok_url', 'linkedin_url', 'telegram_url', 'whatsapp_url',
+        'support_email', 'updated_by', 'updated_at'
+      ]) &&
+      data.keys().hasOnly([
+        'facebook_url', 'instagram_url', 'x_url', 'youtube_url',
+        'tiktok_url', 'linkedin_url', 'telegram_url', 'whatsapp_url',
+        'support_email', 'updated_by', 'updated_at'
+      ]) &&
+      isSmallId(data.updated_by) &&
+      data.updated_at is timestamp;
+    }
+
+    function isValidFeatureFlagsConfig(data) {
+      return data.keys().hasAll(['flags', 'updated_by', 'updated_at']) &&
+        data.keys().hasOnly(['flags', 'updated_by', 'updated_at']) &&
+        data.flags is map &&
+        data.flags.size() >= 1 &&
+        data.flags.size() <= 12 &&
+        data.flags.keys().hasOnly([
+          'marketplace_create_listing',
+          'marketplace_booking',
+          'marketplace_comments',
+          'marketplace_ratings',
+          'workspace_chats',
+          'classroom_meeting_rooms',
+          'classroom_course_groups',
+          'classroom_verified_reviews'
+        ]) &&
+        isSmallId(data.updated_by) &&
+        data.updated_at is timestamp;
+    }
+
+    function isValidRemoteVariablesConfig(data) {
+      return data.keys().hasAll([
+        'announcement_enabled', 'announcement_tone', 'announcement_text_ar', 'announcement_text_en',
+        'announcement_link_url', 'announcement_link_label_ar', 'announcement_link_label_en',
+        'max_active_listings_per_user', 'max_listing_price', 'max_comments_per_listing',
+        'max_group_members', 'max_attachment_mb', 'help_center_url', 'community_url',
+        'marketplace_notice_ar', 'marketplace_notice_en', 'updated_by', 'updated_at'
+      ]) &&
+      data.keys().hasOnly([
+        'announcement_enabled', 'announcement_tone', 'announcement_text_ar', 'announcement_text_en',
+        'announcement_link_url', 'announcement_link_label_ar', 'announcement_link_label_en',
+        'max_active_listings_per_user', 'max_listing_price', 'max_comments_per_listing',
+        'max_group_members', 'max_attachment_mb', 'help_center_url', 'community_url',
+        'marketplace_notice_ar', 'marketplace_notice_en', 'updated_by', 'updated_at'
+      ]) &&
+      data.announcement_enabled is bool &&
+      data.announcement_tone in ['info', 'warning', 'success'] &&
+      data.max_active_listings_per_user is number && data.max_active_listings_per_user >= 1 && data.max_active_listings_per_user <= 500 &&
+      data.max_listing_price is number && data.max_listing_price >= 0 && data.max_listing_price <= 1000000 &&
+      data.max_comments_per_listing is number && data.max_comments_per_listing >= 1 && data.max_comments_per_listing <= 500 &&
+      data.max_group_members is number && data.max_group_members >= 1 && data.max_group_members <= 500 &&
+      data.max_attachment_mb is number && data.max_attachment_mb >= 1 && data.max_attachment_mb <= 25 &&
+      isSmallId(data.updated_by) &&
+      data.updated_at is timestamp;
+    }
+
+    function isValidSoftDeleteDefaultsConfig(data) {
+      return data.keys().hasAll([
+        'softDeleteOwnedSubscriptions', 'softDeleteOwnedListings',
+        'softDeleteOwnedGroups', 'softDeleteOwnedRooms',
+        'hideSharedChatsForUser', 'hideSharedEnrollmentsForUser',
+        'updated_by', 'updated_at'
+      ]) &&
+      data.keys().hasOnly([
+        'softDeleteOwnedSubscriptions', 'softDeleteOwnedListings',
+        'softDeleteOwnedGroups', 'softDeleteOwnedRooms',
+        'hideSharedChatsForUser', 'hideSharedEnrollmentsForUser',
+        'updated_by', 'updated_at'
+      ]) &&
+      data.softDeleteOwnedSubscriptions is bool &&
+      data.softDeleteOwnedListings is bool &&
+      data.softDeleteOwnedGroups is bool &&
+      data.softDeleteOwnedRooms is bool &&
+      data.hideSharedChatsForUser is bool &&
+      data.hideSharedEnrollmentsForUser is bool &&
+      isSmallId(data.updated_by) &&
+      data.updated_at is timestamp;
+    }
+
+    function isValidVerifiedPaymentClaim(data) {
+      return data.keys().hasAll([
+        'tx_key', 'user_id', 'user_name', 'payer_identifier',
+        'transaction_reference', 'smart_payment_code', 'payment_method',
+        'amount', 'currency', 'plan_type', 'duration_days', 'created_at'
+      ]) &&
+      data.keys().hasOnly([
+        'tx_key', 'user_id', 'user_name', 'payer_identifier',
+        'transaction_reference', 'smart_payment_code', 'payment_method',
+        'amount', 'currency', 'plan_type', 'duration_days', 'created_at'
+      ]) &&
+      isSmallId(data.tx_key) &&
+      isSmallId(data.user_id) &&
+      data.user_name is string && data.user_name.size() >= 2 && data.user_name.size() <= 480 &&
+      data.payer_identifier is string && data.payer_identifier.size() >= 3 && data.payer_identifier.size() <= 480 &&
+      data.transaction_reference is string && data.transaction_reference.size() >= 6 && data.transaction_reference.size() <= 400 &&
+      data.smart_payment_code is string && data.smart_payment_code.size() >= 4 && data.smart_payment_code.size() <= 160 &&
+      data.payment_method in ['vodafone_cash', 'instapay', 'bank_transfer'] &&
+      data.amount is number && data.amount >= 0 && data.amount <= 1000000 &&
+      data.currency is string && data.currency.size() >= 2 && data.currency.size() <= 48 &&
+      data.plan_type in ['per_listing', 'monthly', 'annual'] &&
+      data.duration_days is number && data.duration_days >= 1 && data.duration_days <= 3650 &&
+      data.created_at is timestamp;
+    }
+
+    function isValidSubscription(data) {
+      return data.keys().hasAll([
+        'user_id', 'user_name', 'user_role', 'plan_type', 'status',
+        'price_amount', 'payment_method', 'created_at', 'updated_at'
+      ]) &&
+      data.keys().hasOnly([
+        'user_id', 'user_name', 'user_role', 'plan_type', 'status',
+        'price_amount', 'currency', 'duration_days', 'payment_method',
+        'payer_identifier', 'transaction_reference', 'smart_payment_code',
+        'claim_id', 'verification_mode', 'payment_receipt_url',
+        'start_date', 'end_date',
+        'is_deleted', 'deleted_at', 'deleted_by', 'delete_reason', 'pre_delete_status',
+        'created_at', 'updated_at'
+      ]) &&
+      isSmallId(data.user_id) &&
+      data.user_name is string && data.user_name.size() >= 2 && data.user_name.size() <= 480 &&
+      data.user_role in ['instructor', 'academy'] &&
+      data.plan_type in ['per_listing', 'monthly', 'annual'] &&
+      data.status in ['pending_approval', 'active', 'expired', 'rejected'] &&
+      data.price_amount is number && data.price_amount >= 0 && data.price_amount <= 1000000 &&
+      (!('currency' in data) || (data.currency is string && data.currency.size() >= 2 && data.currency.size() <= 48)) &&
+      (!('duration_days' in data) || (data.duration_days is number && data.duration_days >= 1 && data.duration_days <= 3650)) &&
+      data.payment_method in ['vodafone_cash', 'instapay', 'bank_transfer'] &&
+      (!('payer_identifier' in data) || (data.payer_identifier is string && data.payer_identifier.size() >= 3 && data.payer_identifier.size() <= 480)) &&
+      (!('transaction_reference' in data) || (data.transaction_reference is string && data.transaction_reference.size() >= 6 && data.transaction_reference.size() <= 400)) &&
+      (!('smart_payment_code' in data) || (data.smart_payment_code is string && data.smart_payment_code.size() >= 4 && data.smart_payment_code.size() <= 160)) &&
+      isOptionalSmallId(data, 'claim_id') &&
+      (!('verification_mode' in data) || data.verification_mode in ['smart_auto', 'manual_admin']) &&
+      (!('payment_receipt_url' in data) || (data.payment_receipt_url is string && data.payment_receipt_url.size() <= 2000)) &&
+      (!('start_date' in data) || data.start_date is timestamp) &&
+      (!('end_date' in data) || data.end_date is timestamp) &&
+      (!('is_deleted' in data) || data.is_deleted is bool) &&
+      (!('is_deleted' in data) || data.is_deleted == false || data.status != 'active') &&
+      (!('deleted_at' in data) || data.deleted_at is timestamp) &&
+      (!('deleted_by' in data) || isValidId(data.deleted_by)) &&
+      (!('delete_reason' in data) || (data.delete_reason is string && data.delete_reason.size() <= 600)) &&
+      (!('pre_delete_status' in data) || data.pre_delete_status in ['pending_approval', 'active', 'expired', 'rejected']) &&
+      data.created_at is timestamp &&
+      data.updated_at is timestamp;
+    }
+
+    function isValidPaymentReceivingGroup(group) {
+      return group is map &&
+        group.keys().hasAll(['country', 'methods']) &&
+        group.keys().hasOnly(['country', 'methods']) &&
+        group.country is string &&
+        group.country.size() >= 1 &&
+        group.country.size() <= 640 &&
+        group.methods is list &&
+        group.methods.size() >= 1 &&
+        group.methods.size() <= 15 &&
+        group.methods[0] is string &&
+        group.methods[0].size() >= 1 &&
+        group.methods[0].size() <= 640;
+    }
+
+    function isValidPaymentReceivingGroups(groups) {
+      return groups is list &&
+        groups.size() <= 15 &&
+        (groups.size() == 0 || isValidPaymentReceivingGroup(groups[0]));
+    }
+
+    function isValidListing(data) {
+      return data.keys().hasAll([
+        'creator_id', 'creator_name', 'creator_role', 'creator_verified',
+        'listing_type', 'sector', 'title', 'description', 'session_format',
+        'pricing_model', 'price', 'currency', 'current_participants',
+        'max_capacity', 'schedule_days', 'total_duration', 'status',
+        'created_at', 'updated_at'
+      ]) &&
+      data.keys().hasOnly([
+        'creator_id', 'creator_name', 'creator_role', 'creator_verified',
+        'creator_avatar_url', 'creator_bio', 'creator_experiences', 'creator_certificates',
+        'creator_licenses', 'creator_gender', 'payment_info', 'payment_receiving_groups',
+        'listing_type', 'sector', 'title', 'description', 'session_format',
+        'pricing_model', 'price', 'currency', 'current_participants',
+        'max_capacity', 'schedule_days', 'total_duration',
+        'teaching_languages', 'contact_info',
+        'listing_tier', 'duration_days', 'expires_at',
+        'status',
+        'is_deleted', 'deleted_at', 'deleted_by', 'delete_reason', 'pre_delete_status',
+        'created_at', 'updated_at'
+      ]) &&
+      isSmallId(data.creator_id) &&
+      data.creator_name is string && data.creator_name.size() >= 2 && data.creator_name.size() <= 480 &&
+      data.creator_role in ['student', 'parent', 'instructor', 'academy', 'super_admin'] &&
+      data.creator_verified is bool &&
+      (!('creator_avatar_url' in data) || (data.creator_avatar_url is string && data.creator_avatar_url.size() <= 250000)) &&
+      (!('creator_bio' in data) || (data.creator_bio is string && data.creator_bio.size() <= 12000)) &&
+      (!('creator_experiences' in data) || (data.creator_experiences is string && data.creator_experiences.size() <= 8000)) &&
+      (!('creator_certificates' in data) || (data.creator_certificates is string && data.creator_certificates.size() <= 8000)) &&
+      (!('creator_licenses' in data) || (data.creator_licenses is string && data.creator_licenses.size() <= 8000)) &&
+      (!('creator_gender' in data) || data.creator_gender in ['male', 'female', 'prefer_not_to_say']) &&
+      (!('payment_info' in data) || (data.payment_info is string && data.payment_info.size() <= 6000)) &&
+      (!('payment_receiving_groups' in data) || isValidPaymentReceivingGroups(data.payment_receiving_groups)) &&
+      data.listing_type in ['offer', 'request'] &&
+      data.sector in ['academic', 'vocational', 'soft_skills'] &&
+      data.title is string && data.title.size() >= 2 && data.title.size() <= 8000 &&
+      data.description is string && data.description.size() >= 5 && data.description.size() <= 60000 &&
+      data.session_format in ['1_on_1', 'group'] &&
+      data.pricing_model in ['per_session', 'monthly', 'full_course', 'negotiable'] &&
+      data.price is number && data.price >= 0 && data.price <= 10000000 &&
+      data.currency is string && data.currency.size() >= 2 && data.currency.size() <= 48 &&
+      data.current_participants is number && data.current_participants >= 0 && data.current_participants <= 500 &&
+      data.max_capacity is number && data.max_capacity >= 1 && data.max_capacity <= 500 &&
+      data.schedule_days is list && data.schedule_days.size() >= 1 && data.schedule_days.size() <= 7 &&
+      data.schedule_days[0] is string && data.schedule_days[0].size() <= 120 &&
+      data.total_duration is string && data.total_duration.size() >= 1 && data.total_duration.size() <= 320 &&
+      (!('teaching_languages' in data) || (
+        data.teaching_languages is list &&
+        data.teaching_languages.size() <= 10 &&
+        (data.teaching_languages.size() == 0 || (
+          data.teaching_languages[0] is string &&
+          data.teaching_languages[0].size() >= 1 &&
+          data.teaching_languages[0].size() <= 160
+        ))
+      )) &&
+      (!('contact_info' in data) || (data.contact_info is string && data.contact_info.size() <= 1200)) &&
+      (!('listing_tier' in data) || data.listing_tier in ['free', 'monthly', 'annual']) &&
+      (!('duration_days' in data) || (data.duration_days is number && data.duration_days >= 1 && data.duration_days <= 3650)) &&
+      (!('expires_at' in data) || data.expires_at is timestamp) &&
+      data.status in ['active', 'paused', 'closed', 'moderated'] &&
+      (!('is_deleted' in data) || data.is_deleted is bool) &&
+      (!('is_deleted' in data) || data.is_deleted == false || data.status != 'active') &&
+      (!('deleted_at' in data) || data.deleted_at is timestamp) &&
+      isOptionalSmallId(data, 'deleted_by') &&
+      (!('delete_reason' in data) || (data.delete_reason is string && data.delete_reason.size() <= 600)) &&
+      (!('pre_delete_status' in data) || data.pre_delete_status in ['active', 'paused', 'closed', 'moderated']) &&
+      data.created_at is timestamp &&
+      data.updated_at is timestamp;
+    }
+
+    function isValidListingComment(data) {
+      return data.keys().hasAll([
+        'listing_id', 'listing_creator_id', 'author_id', 'author_name', 'content', 'created_at'
+      ]) &&
+      data.keys().hasOnly([
+        'listing_id', 'listing_creator_id', 'author_id', 'author_name', 'author_username', 'content', 'created_at', 'updated_at'
+      ]) &&
+      isSmallId(data.listing_id) &&
+      isSmallId(data.listing_creator_id) &&
+      isSmallId(data.author_id) &&
+      data.author_name is string && data.author_name.size() >= 2 && data.author_name.size() <= 480 &&
+      (!('author_username' in data) || (data.author_username is string && data.author_username.size() <= 30)) &&
+      data.content is string && data.content.size() >= 1 && data.content.size() <= 12000 &&
+      data.created_at is timestamp &&
+      (!('updated_at' in data) || data.updated_at is timestamp);
+    }
+
+    function isValidChat(data) {
+      return data.keys().hasAll([
+        'listing_id', 'listing_title', 'student_id', 'student_name',
+        'provider_id', 'provider_name', 'agreement_status',
+        'agreed_price', 'agreed_sessions_count', 'last_message',
+        'created_at', 'updated_at'
+      ]) &&
+      data.keys().hasOnly([
+        'listing_id', 'listing_title', 'student_id', 'student_name',
+        'provider_id', 'provider_name', 'agreement_status',
+        'agreed_price', 'agreed_currency', 'agreed_sessions_count', 'last_message',
+        'last_message_sender_id', 'last_message_at', 'student_last_read_at', 'provider_last_read_at',
+        'student_hidden', 'provider_hidden', 'student_cleared_at', 'provider_cleared_at',
+        'created_at', 'updated_at'
+      ]) &&
+      isSmallId(data.listing_id) &&
+      data.listing_title is string && data.listing_title.size() >= 2 && data.listing_title.size() <= 640 &&
+      isSmallId(data.student_id) &&
+      data.student_name is string && data.student_name.size() >= 2 && data.student_name.size() <= 480 &&
+      isSmallId(data.provider_id) &&
+      data.provider_name is string && data.provider_name.size() >= 2 && data.provider_name.size() <= 480 &&
+      data.agreement_status in ['negotiating', 'agreed', 'enrolled'] &&
+      data.agreed_price is number && data.agreed_price >= 0 && data.agreed_price <= 10000000 &&
+      (!('agreed_currency' in data) || (data.agreed_currency is string && data.agreed_currency.size() >= 2 && data.agreed_currency.size() <= 12)) &&
+      data.agreed_sessions_count is number && data.agreed_sessions_count >= 1 && data.agreed_sessions_count <= 200 &&
+      data.last_message is string && data.last_message.size() <= 2000 &&
+      isOptionalSmallId(data, 'last_message_sender_id') &&
+      (!('last_message_at' in data) || data.last_message_at is timestamp) &&
+      (!('student_last_read_at' in data) || data.student_last_read_at is timestamp) &&
+      (!('provider_last_read_at' in data) || data.provider_last_read_at is timestamp) &&
+      (!('student_hidden' in data) || data.student_hidden is bool) &&
+      (!('provider_hidden' in data) || data.provider_hidden is bool) &&
+      (!('student_cleared_at' in data) || data.student_cleared_at is timestamp) &&
+      (!('provider_cleared_at' in data) || data.provider_cleared_at is timestamp) &&
+      data.created_at is timestamp &&
+      data.updated_at is timestamp;
+    }
+
+    function isValidMessage(data) {
+      return data.keys().hasAll(['sender_id', 'sender_name', 'content', 'message_type', 'created_at']) &&
+        data.keys().hasOnly([
+          'sender_id', 'sender_name', 'content', 'attachment_url',
+          'attachment_name', 'attachment_type', 'message_type',
+          'offer_price', 'offer_currency', 'offer_sessions_count',
+          'is_read', 'read_at', 'created_at', 'updated_at'
+        ]) &&
+        isSmallId(data.sender_id) &&
+        data.sender_name is string && data.sender_name.size() >= 2 && data.sender_name.size() <= 480 &&
+        data.content is string && data.content.size() <= 20000 &&
+        (!('attachment_url' in data) || (data.attachment_url is string && data.attachment_url.size() <= 750000)) &&
+        (!('attachment_name' in data) || (data.attachment_name is string && data.attachment_name.size() <= 640)) &&
+        (!('attachment_type' in data) || (data.attachment_type is string && data.attachment_type.size() <= 240)) &&
+        data.message_type in ['text', 'receipt', 'proposal'] &&
+        (!('offer_price' in data) || (data.offer_price is number && data.offer_price >= 0 && data.offer_price <= 10000000)) &&
+        (!('offer_currency' in data) || (data.offer_currency is string && data.offer_currency.size() >= 2 && data.offer_currency.size() <= 12)) &&
+        (!('offer_sessions_count' in data) || (data.offer_sessions_count is number && data.offer_sessions_count >= 1 && data.offer_sessions_count <= 200)) &&
+        (!('is_read' in data) || data.is_read is bool) &&
+        (!('read_at' in data) || data.read_at is timestamp) &&
+        data.created_at is timestamp &&
+        (!('updated_at' in data) || data.updated_at is timestamp);
+    }
+
+    function isValidWeeklySchedule(ws) {
+      return ws is map &&
+        ws.keys().hasAll(['enabled', 'weekdays', 'time', 'duration_minutes', 'start_date']) &&
+        ws.keys().hasOnly(['enabled', 'weekdays', 'time', 'duration_minutes', 'start_date']) &&
+        ws.enabled is bool &&
+        ws.weekdays is list && ws.weekdays.size() <= 7 &&
+        ws.time is string && ws.time.size() >= 3 && ws.time.size() <= 10 &&
+        ws.duration_minutes is number && ws.duration_minutes >= 15 && ws.duration_minutes <= 480 &&
+        ws.start_date is string && ws.start_date.size() >= 8 && ws.start_date.size() <= 20;
+    }
+
+    function isValidEnrollment(data) {
+      return data.keys().hasAll([
+        'listing_id', 'listing_title', 'student_id', 'student_name',
+        'provider_id', 'provider_name', 'scheduled_time', 'duration_minutes',
+        'payment_status', 'attendance_status', 'has_meeting_link',
+        'created_at', 'updated_at'
+      ]) &&
+      data.keys().hasOnly([
+        'listing_id', 'listing_title', 'student_id', 'student_name',
+        'provider_id', 'provider_name',
+        'assigned_teacher_id', 'assigned_teacher_uid', 'assigned_teacher_name',
+        'substitute_teacher_id', 'substitute_teacher_uid', 'substitute_teacher_name',
+        'substitute_session_id', 'substitute_session_date',
+        'enrollment_type', 'trial_status',
+        'trial_recommended_level', 'trial_suggested_package', 'trial_followup_status',
+        'trial_assessment_notes', 'trial_assessed_at', 'trial_assessed_by_uid',
+        'trial_converted_at',
+        'scheduled_time', 'duration_minutes',
+        'payment_status', 'attendance_status', 'payment_receipt_url',
+        'has_meeting_link', 'link_status', 'link_uploaded_at', 'link_uploaded_by_uid',
+        'package_total_sessions', 'sessions_consumed', 'last_attended_at',
+        'weekly_schedule', 'scheduled_sessions',
+        'renewal_requested_at', 'renewal_requested_by_uid', 'renewal_requested_by_name',
+        'renewal_request_note', 'renewal_request_status',
+        'alerts_enabled', 'reminder_minutes_before',
+        'student_hidden', 'provider_hidden',
+        'is_deleted', 'deleted_at', 'deleted_by', 'delete_reason',
+        'linked_parent_ids',
+        'created_at', 'updated_at'
+      ]) &&
+      isSmallId(data.listing_id) &&
+      data.listing_title is string && data.listing_title.size() >= 2 && data.listing_title.size() <= 640 &&
+      isSmallId(data.student_id) &&
+      data.student_name is string && data.student_name.size() >= 2 && data.student_name.size() <= 480 &&
+      isSmallId(data.provider_id) &&
+      data.provider_name is string && data.provider_name.size() >= 2 && data.provider_name.size() <= 480 &&
+      (!('enrollment_type' in data) || data.enrollment_type in ['package', 'trial']) &&
+      (!('trial_status' in data) || data.trial_status in ['none', 'scheduled', 'completed', 'converted', 'dropped']) &&
+      (!('trial_followup_status' in data) || data.trial_followup_status in ['pending_followup', 'converted_to_enrolled']) &&
+      data.scheduled_time is timestamp &&
+      data.duration_minutes is number && data.duration_minutes >= 15 && data.duration_minutes <= 480 &&
+      data.payment_status in ['pending_approval', 'approved'] &&
+      data.attendance_status in ['scheduled', 'attended', 'completed', 'missed'] &&
+      (!('payment_receipt_url' in data) || (data.payment_receipt_url is string && data.payment_receipt_url.size() <= 750000)) &&
+      data.has_meeting_link is bool &&
+      (!('link_status' in data) || data.link_status in ['pending_link', 'link_uploaded']) &&
+      (!('package_total_sessions' in data) || (data.package_total_sessions is number && data.package_total_sessions >= 1 && data.package_total_sessions <= 200)) &&
+      (!('sessions_consumed' in data) || (data.sessions_consumed is number && data.sessions_consumed >= 0 && data.sessions_consumed <= 200)) &&
+      (!('weekly_schedule' in data) || isValidWeeklySchedule(data.weekly_schedule)) &&
+      (!('scheduled_sessions' in data) || (data.scheduled_sessions is list && data.scheduled_sessions.size() <= 200)) &&
+      (!('renewal_request_status' in data) || data.renewal_request_status in ['pending', 'acknowledged', 'renewed']) &&
+      (!('is_deleted' in data) || data.is_deleted is bool) &&
+      (!('linked_parent_ids' in data) || (
+        data.linked_parent_ids is list &&
+        data.linked_parent_ids.size() <= 10 &&
+        (data.linked_parent_ids.size() == 0 || (data.linked_parent_ids[0] is string && data.linked_parent_ids[0].size() >= 1 && data.linked_parent_ids[0].size() <= 128))
+      )) &&
+      data.created_at is timestamp &&
+      data.updated_at is timestamp;
+    }
+
+    function isValidVault(data) {
+      return data.keys().hasAll(['encrypted_meeting_url', 'iv', 'provider_id', 'updated_at']) &&
+        data.keys().hasOnly(['encrypted_meeting_url', 'iv', 'vault_key', 'provider_id', 'updated_at']) &&
+        data.encrypted_meeting_url is string && data.encrypted_meeting_url.size() >= 10 && data.encrypted_meeting_url.size() <= 4000 &&
+        data.iv is string && data.iv.size() >= 8 && data.iv.size() <= 120 &&
+        (!('vault_key' in data) || (data.vault_key is string && data.vault_key.size() >= 32 && data.vault_key.size() <= 128)) &&
+        isValidId(data.provider_id) &&
+        data.updated_at is timestamp;
+    }
+
+    function isValidLessonLog(data) {
+      return data.keys().hasAll([
+        'enrollment_id', 'listing_id', 'provider_id', 'student_id',
+        'session_number', 'source', 'attendance', 'joined_at',
+        'created_at', 'updated_at'
+      ]) &&
+      data.keys().hasOnly([
+        'enrollment_id', 'listing_id', 'provider_id', 'student_id',
+        'assigned_teacher_uid', 'teacher_id', 'teacher_name',
+        'recorded_by_uid', 'recorded_by_name', 'is_trial_session',
+        'is_substitute', 'original_teacher_uid',
+        'session_number', 'source', 'attendance', 'joined_at',
+        'lesson_summary', 'student_rating', 'teacher_feedback',
+        'homework_title', 'homework_instructions', 'homework_due_at',
+        'homework_attachment_url', 'homework_attachment_name', 'homework_attachment_type',
+        'homework_submission_notes', 'homework_submission_url',
+        'homework_submission_name', 'homework_submission_type',
+        'homework_submitted_at', 'homework_submitted_by_uid',
+        'homework_grade_status', 'homework_score', 'homework_max_score',
+        'homework_grade_feedback', 'homework_graded_at',
+        'homework_graded_by_uid', 'homework_graded_by_name',
+        'follow_up_updated_at', 'linked_parent_ids', 'created_at', 'updated_at'
+      ]) &&
+      isSmallId(data.enrollment_id) &&
+      isSmallId(data.listing_id) &&
+      isSmallId(data.provider_id) &&
+      isSmallId(data.student_id) &&
+      data.session_number is number && data.session_number >= 1 && data.session_number <= 200 &&
+      data.source in ['auto_join', 'manual_teacher'] &&
+      data.attendance in ['present', 'absent', 'excused'] &&
+      data.joined_at is timestamp &&
+      (!('lesson_summary' in data) || (data.lesson_summary is string && data.lesson_summary.size() <= 4000)) &&
+      (!('student_rating' in data) || (data.student_rating is number && data.student_rating >= 1 && data.student_rating <= 5)) &&
+      (!('teacher_feedback' in data) || (data.teacher_feedback is string && data.teacher_feedback.size() <= 2000)) &&
+      (!('homework_title' in data) || (data.homework_title is string && data.homework_title.size() <= 320)) &&
+      (!('homework_instructions' in data) || (data.homework_instructions is string && data.homework_instructions.size() <= 4000)) &&
+      (!('homework_attachment_url' in data) || (data.homework_attachment_url is string && data.homework_attachment_url.size() <= 750000)) &&
+      (!('homework_submission_notes' in data) || (data.homework_submission_notes is string && data.homework_submission_notes.size() <= 4000)) &&
+      (!('homework_submission_url' in data) || (data.homework_submission_url is string && data.homework_submission_url.size() <= 750000)) &&
+      (!('homework_grade_status' in data) || data.homework_grade_status in ['pending', 'graded', 'needs_revision']) &&
+      (!('homework_score' in data) || (data.homework_score is number && data.homework_score >= 0 && data.homework_score <= 1000)) &&
+      (!('homework_max_score' in data) || (data.homework_max_score is number && data.homework_max_score >= 1 && data.homework_max_score <= 1000)) &&
+      (!('homework_grade_feedback' in data) || (data.homework_grade_feedback is string && data.homework_grade_feedback.size() <= 2000)) &&
+      (!('linked_parent_ids' in data) || (
+        data.linked_parent_ids is list &&
+        data.linked_parent_ids.size() <= 10 &&
+        (data.linked_parent_ids.size() == 0 || (data.linked_parent_ids[0] is string && data.linked_parent_ids[0].size() >= 1 && data.linked_parent_ids[0].size() <= 128))
+      )) &&
+      data.created_at is timestamp &&
+      data.updated_at is timestamp;
+    }
+
+    function isValidTeacherDossier(data) {
+      return data.keys().hasAll([
+        'enrollment_id', 'provider_id', 'student_id',
+        'payment_ledger_status', 'agreed_fee', 'paid_amount', 'currency', 'updated_at'
+      ]) &&
+      data.keys().hasOnly([
+        'enrollment_id', 'provider_id', 'student_id',
+        'payment_ledger_status', 'agreed_fee', 'paid_amount', 'currency',
+        'payment_notes', 'private_academic_notes', 'academy_admin_notes',
+        'next_focus_topic', 'updated_at'
+      ]) &&
+      isSmallId(data.enrollment_id) &&
+      isSmallId(data.provider_id) &&
+      isSmallId(data.student_id) &&
+      data.payment_ledger_status in ['paid', 'partial', 'unpaid'] &&
+      data.agreed_fee is number && data.agreed_fee >= 0 && data.agreed_fee <= 10000000 &&
+      data.paid_amount is number && data.paid_amount >= 0 && data.paid_amount <= 10000000 &&
+      data.currency is string && data.currency.size() >= 1 && data.currency.size() <= 16 &&
+      (!('payment_notes' in data) || (data.payment_notes is string && data.payment_notes.size() <= 1500)) &&
+      (!('private_academic_notes' in data) || (data.private_academic_notes is string && data.private_academic_notes.size() <= 6000)) &&
+      (!('academy_admin_notes' in data) || (data.academy_admin_notes is string && data.academy_admin_notes.size() <= 6000)) &&
+      (!('next_focus_topic' in data) || (data.next_focus_topic is string && data.next_focus_topic.size() <= 600)) &&
+      data.updated_at is timestamp;
+    }
+
+    function isValidTeacherAcademicNote(data) {
+      return data.keys().hasAll([
+        'enrollment_id', 'provider_id', 'student_id',
+        'author_uid', 'author_name', 'updated_at'
+      ]) &&
+      data.keys().hasOnly([
+        'enrollment_id', 'provider_id', 'student_id', 'assigned_teacher_uid',
+        'author_uid', 'author_name', 'private_academic_notes', 'next_focus_topic', 'updated_at'
+      ]) &&
+      isSmallId(data.enrollment_id) &&
+      isSmallId(data.provider_id) &&
+      isSmallId(data.student_id) &&
+      isOptionalSmallId(data, 'assigned_teacher_uid') &&
+      isSmallId(data.author_uid) &&
+      data.author_name is string && data.author_name.size() >= 1 && data.author_name.size() <= 480 &&
+      (!('private_academic_notes' in data) || (data.private_academic_notes is string && data.private_academic_notes.size() <= 6000)) &&
+      (!('next_focus_topic' in data) || (data.next_focus_topic is string && data.next_focus_topic.size() <= 600)) &&
+      data.updated_at is timestamp;
+    }
+
+    function isValidAcademyTeacher(data) {
+      return data.keys().hasAll([
+        'academy_id', 'academy_name', 'teacher_name', 'specialty',
+        'status', 'created_at', 'updated_at'
+      ]) &&
+      data.keys().hasOnly([
+        'academy_id', 'academy_name', 'teacher_name', 'specialty',
+        'branch_name', 'teacher_uid', 'teacher_username',
+        'join_code', 'invite_status', 'invited_uid', 'invited_email_hash', 'joined_at',
+        'status', 'private_notes', 'created_at', 'updated_at'
+      ]) &&
+      isSmallId(data.academy_id) &&
+      data.academy_name is string && data.academy_name.size() >= 2 && data.academy_name.size() <= 480 &&
+      data.teacher_name is string && data.teacher_name.size() >= 2 && data.teacher_name.size() <= 480 &&
+      data.specialty is string && data.specialty.size() >= 1 && data.specialty.size() <= 320 &&
+      (!('branch_name' in data) || (data.branch_name is string && data.branch_name.size() <= 320)) &&
+      isOptionalSmallId(data, 'teacher_uid') &&
+      (!('teacher_username' in data) || isValidUsernameStr(data.teacher_username)) &&
+      (!('join_code' in data) || isValidJoinCode(data.join_code)) &&
+      (!('invite_status' in data) || data.invite_status in ['unlinked', 'invited', 'linked']) &&
+      isOptionalSmallId(data, 'invited_uid') &&
+      (!('invited_email_hash' in data) || isValidSha256Hex(data.invited_email_hash)) &&
+      (!('joined_at' in data) || data.joined_at is timestamp) &&
+      data.status in ['active', 'inactive'] &&
+      (!('private_notes' in data) || (data.private_notes is string && data.private_notes.size() <= 3000)) &&
+      data.created_at is timestamp &&
+      data.updated_at is timestamp;
+    }
+
+    function isValidEmailLookup(data) {
+      return data.keys().hasAll(['uid', 'created_at', 'updated_at']) &&
+        data.keys().hasOnly(['uid', 'created_at', 'updated_at']) &&
+        isSmallId(data.uid) &&
+        data.created_at is timestamp &&
+        data.updated_at is timestamp;
+    }
+
+    function isValidAcademyInviteCode(data) {
+      return data.keys().hasAll([
+        'code', 'teacher_doc_id', 'academy_id', 'academy_name', 'specialty',
+        'status', 'created_at', 'updated_at'
+      ]) &&
+      data.keys().hasOnly([
+        'code', 'teacher_doc_id', 'academy_id', 'academy_name', 'specialty',
+        'status', 'created_at', 'updated_at'
+      ]) &&
+      isValidJoinCode(data.code) &&
+      isSmallId(data.teacher_doc_id) &&
+      isSmallId(data.academy_id) &&
+      data.academy_name is string && data.academy_name.size() >= 2 && data.academy_name.size() <= 480 &&
+      data.specialty is string && data.specialty.size() >= 1 && data.specialty.size() <= 320 &&
+      data.status in ['active', 'inactive'] &&
+      data.created_at is timestamp &&
+      data.updated_at is timestamp;
+    }
+
+    function isValidReview(data) {
+      return data.keys().hasAll([
+        'provider_id', 'student_id', 'student_name', 'enrollment_id', 'listing_id',
+        'rating_teaching', 'rating_punctuality', 'rating_material', 'comment', 'created_at'
+      ]) &&
+      data.keys().hasOnly([
+        'provider_id', 'student_id', 'student_name', 'enrollment_id', 'listing_id',
+        'rating_teaching', 'rating_punctuality', 'rating_material', 'comment', 'created_at', 'updated_at'
+      ]) &&
+      isSmallId(data.provider_id) &&
+      isSmallId(data.student_id) &&
+      data.student_name is string && data.student_name.size() >= 2 && data.student_name.size() <= 480 &&
+      isSmallId(data.enrollment_id) &&
+      isSmallId(data.listing_id) &&
+      data.rating_teaching is number && data.rating_teaching >= 1 && data.rating_teaching <= 5 &&
+      data.rating_punctuality is number && data.rating_punctuality >= 1 && data.rating_punctuality <= 5 &&
+      data.rating_material is number && data.rating_material >= 1 && data.rating_material <= 5 &&
+      data.comment is string && data.comment.size() >= 3 && data.comment.size() <= 12000 &&
+      data.created_at is timestamp &&
+      (!('updated_at' in data) || data.updated_at is timestamp);
+    }
+
+    function isValidCourseGroup(data) {
+      return data.keys().hasAll([
+        'provider_id', 'provider_name', 'title', 'member_ids', 'member_names',
+        'working_days', 'working_hours', 'created_at', 'updated_at'
+      ]) &&
+      data.keys().hasOnly([
+        'provider_id', 'provider_name',
+        'assigned_teacher_id', 'assigned_teacher_uid', 'assigned_teacher_name',
+        'substitute_teacher_id', 'substitute_teacher_uid', 'substitute_teacher_name', 'substitute_session_date',
+        'listing_id', 'listing_title', 'title',
+        'member_ids', 'member_names', 'working_days', 'working_hours',
+        'next_session_at', 'next_session_utc_iso', 'duration_minutes',
+        'has_meeting_link', 'link_status', 'link_uploaded_at', 'link_uploaded_by_uid',
+        'alerts_enabled', 'reminder_minutes_before',
+        'notes', 'isChatMuted', 'showLeaderboard',
+        'inviteCode', 'isInviteActive', 'inviteUsesCount',
+        'is_deleted', 'deleted_at', 'deleted_by', 'delete_reason',
+        'created_at', 'updated_at'
+      ]) &&
+      isSmallId(data.provider_id) &&
+      data.provider_name is string && data.provider_name.size() >= 2 && data.provider_name.size() <= 480 &&
+      data.title is string && data.title.size() >= 2 && data.title.size() <= 640 &&
+      data.member_ids is list && data.member_ids.size() >= 1 &&
+      isSmallId(data.member_ids[0]) &&
+      data.member_names is list &&
+      data.member_names.size() == data.member_ids.size() &&
+      data.working_days is list && data.working_days.size() >= 1 && data.working_days.size() <= 7 &&
+      data.working_hours is string && data.working_hours.size() >= 1 && data.working_hours.size() <= 640 &&
+      (!('duration_minutes' in data) || (data.duration_minutes is number && data.duration_minutes >= 15 && data.duration_minutes <= 480)) &&
+      (!('has_meeting_link' in data) || data.has_meeting_link is bool) &&
+      (!('link_status' in data) || data.link_status in ['pending_link', 'link_uploaded']) &&
+      (!('notes' in data) || (data.notes is string && data.notes.size() <= 12000)) &&
+      (!('inviteCode' in data) || isSmallId(data.inviteCode)) &&
+      (!('isInviteActive' in data) || data.isInviteActive is bool) &&
+      (!('inviteUsesCount' in data) || (data.inviteUsesCount is int && data.inviteUsesCount >= 0)) &&
+      (!('is_deleted' in data) || data.is_deleted is bool) &&
+      data.created_at is timestamp &&
+      data.updated_at is timestamp;
+    }
+
+    function isValidGroupInvite(data) {
+      return data.keys().hasAll([
+        'code', 'groupId', 'providerId', 'providerName', 'title',
+        'workingDays', 'workingHours', 'isActive', 'usesCount',
+        'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'code', 'groupId', 'providerId', 'providerName',
+        'teacherUid', 'teacherName', 'title', 'listingId', 'listingTitle',
+        'workingDays', 'workingHours', 'nextSessionUtcIso', 'durationMinutes',
+        'price', 'currency', 'pricingModel',
+        'isActive', 'usesCount', 'createdAt', 'updatedAt'
+      ]) &&
+      isSmallId(data.groupId) &&
+      isSmallId(data.providerId) &&
+      data.providerName is string && data.providerName.size() >= 1 && data.providerName.size() <= 480 &&
+      data.title is string && data.title.size() >= 2 && data.title.size() <= 640 &&
+      data.workingDays is list && data.workingDays.size() >= 1 && data.workingDays.size() <= 7 &&
+      data.workingHours is string && data.workingHours.size() >= 1 && data.workingHours.size() <= 640 &&
+      data.isActive is bool &&
+      data.usesCount is int && data.usesCount >= 0 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidCourseGroupMessage(data, groupId, messageId) {
+      return data.keys().hasAll([
+        'id', 'groupId', 'senderId', 'senderName', 'senderRole',
+        'text', 'isPinned', 'isSystemNotice', 'createdAt'
+      ]) &&
+      data.keys().size() == 9 &&
+      data.id == messageId &&
+      data.groupId == groupId &&
+      data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 480 &&
+      data.senderRole in ['academy', 'teacher', 'student'] &&
+      data.text is string && data.text.size() >= 1 && data.text.size() <= 2000 &&
+      data.isPinned is bool &&
+      data.isSystemNotice is bool &&
+      data.createdAt is timestamp;
+    }
+
+    function isValidGroupPointEvent(data, groupId, eventId) {
+      return data.keys().hasAll([
+        'id', 'groupId', 'providerId', 'studentId', 'studentName',
+        'action', 'points', 'monthKey', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'groupId', 'providerId', 'studentId', 'studentName',
+        'action', 'points', 'monthKey', 'sessionDate', 'awardedByUid', 'createdAt', 'updatedAt'
+      ]) &&
+      data.id == eventId &&
+      data.groupId == groupId &&
+      isSmallId(data.providerId) &&
+      isSmallId(data.studentId) &&
+      data.studentName is string && data.studentName.size() <= 480 &&
+      data.action in ['attendance', 'homework', 'excellent_eval'] &&
+      data.points in [10, 15] &&
+      data.monthKey is string && data.monthKey.matches('^[0-9]{4}-[0-9]{2}$') &&
+      data.createdAt is timestamp;
+    }
+
+    function isValidSupportTicket(data) {
+      return data.keys().hasAll([
+        'id', 'studentId', 'studentName', 'academyId', 'academyName',
+        'category', 'subject', 'message', 'status', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'studentId', 'studentName', 'academyId', 'academyName',
+        'groupId', 'groupTitle', 'category', 'subject', 'message',
+        'status', 'createdAt', 'updatedAt'
+      ]) &&
+      isSmallId(data.id) &&
+      isSmallId(data.studentId) &&
+      data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 480 &&
+      isSmallId(data.academyId) &&
+      data.academyName is string && data.academyName.size() >= 1 && data.academyName.size() <= 480 &&
+      isOptionalSmallId(data, 'groupId') &&
+      (!('groupTitle' in data) || (data.groupTitle is string && data.groupTitle.size() <= 640)) &&
+      data.category in ['technical_issue', 'schedule_change', 'package_renewal', 'other'] &&
+      data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 200 &&
+      data.message is string && data.message.size() >= 3 && data.message.size() <= 2000 &&
+      data.status == 'open' &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidStudentEvaluation(data) {
+      return data.keys().hasAll([
+        'academy_id', 'provider_id', 'group_id', 'group_title',
+        'teacher_uid', 'teacher_name', 'student_id', 'student_name',
+        'session_date', 'attendance_status', 'performance_rating',
+        'created_at', 'updated_at'
+      ]) &&
+      data.keys().hasOnly([
+        'academy_id', 'provider_id', 'group_id', 'group_title',
+        'teacher_uid', 'teacher_name', 'student_id', 'student_name',
+        'session_date', 'attendance_status', 'performance_rating',
+        'numeric_score', 'notes', 'homework_completed', 'is_substitute', 'original_teacher_uid', 'joined_at',
+        'created_at', 'updated_at'
+      ]) &&
+      isSmallId(data.academy_id) &&
+      isSmallId(data.provider_id) &&
+      isSmallId(data.group_id) &&
+      data.group_title is string && data.group_title.size() >= 1 && data.group_title.size() <= 640 &&
+      isSmallId(data.teacher_uid) &&
+      data.teacher_name is string && data.teacher_name.size() >= 1 && data.teacher_name.size() <= 480 &&
+      isSmallId(data.student_id) &&
+      data.student_name is string && data.student_name.size() >= 1 && data.student_name.size() <= 480 &&
+      data.session_date is string && isValidDateStr(data.session_date) &&
+      data.attendance_status in ['present', 'absent', 'late'] &&
+      data.performance_rating in ['excellent', 'good', 'needs_followup'] &&
+      (!('numeric_score' in data) || (data.numeric_score is number && data.numeric_score >= 1 && data.numeric_score <= 5)) &&
+      (!('notes' in data) || (data.notes is string && data.notes.size() <= 3000)) &&
+      (!('homework_completed' in data) || data.homework_completed is bool) &&
+      (!('is_substitute' in data) || data.is_substitute is bool) &&
+      isOptionalSmallId(data, 'original_teacher_uid') &&
+      (!('joined_at' in data) || data.joined_at is timestamp) &&
+      data.created_at is timestamp &&
+      data.updated_at is timestamp;
+    }
+
+    function isValidCourseGroupAttendanceLog(data) {
+      return data.keys().hasAll([
+        'group_id', 'provider_id', 'student_id', 'student_name',
+        'session_date', 'joined_at', 'created_at', 'updated_at'
+      ]) &&
+      data.keys().hasOnly([
+        'group_id', 'provider_id', 'student_id', 'student_name',
+        'session_date', 'source', 'joined_at', 'created_at', 'updated_at'
+      ]) &&
+      isSmallId(data.group_id) &&
+      isSmallId(data.provider_id) &&
+      isSmallId(data.student_id) &&
+      data.student_name is string && data.student_name.size() >= 1 && data.student_name.size() <= 480 &&
+      isValidDateStr(data.session_date) &&
+      (!('source' in data) || data.source == 'auto_join') &&
+      data.joined_at is timestamp &&
+      data.created_at is timestamp &&
+      data.updated_at is timestamp;
+    }
+
+    function isValidSessionQualityFeedback(data) {
+      return data.keys().hasAll([
+        'academy_id', 'provider_id', 'source_type', 'source_id', 'source_title',
+        'session_date', 'student_id', 'rating', 'created_at', 'updated_at'
+      ]) &&
+      data.keys().hasOnly([
+        'academy_id', 'provider_id', 'source_type', 'source_id', 'source_title',
+        'session_date', 'teacher_id', 'teacher_uid', 'teacher_name',
+        'student_id', 'rating', 'comment', 'created_at', 'updated_at'
+      ]) &&
+      isSmallId(data.academy_id) &&
+      isSmallId(data.provider_id) &&
+      data.academy_id == data.provider_id &&
+      data.source_type in ['enrollment', 'course_group'] &&
+      isSmallId(data.source_id) &&
+      data.source_title is string && data.source_title.size() >= 1 && data.source_title.size() <= 640 &&
+      isValidDateStr(data.session_date) &&
+      isOptionalSmallId(data, 'teacher_id') &&
+      isOptionalSmallId(data, 'teacher_uid') &&
+      (!('teacher_name' in data) || (data.teacher_name is string && data.teacher_name.size() <= 480)) &&
+      isSmallId(data.student_id) &&
+      data.rating is number && data.rating >= 1 && data.rating <= 5 &&
+      (!('comment' in data) || (data.comment is string && data.comment.size() <= 1000)) &&
+      data.created_at is timestamp &&
+      data.updated_at is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll([
+        'recipient_id', 'sender_id', 'sender_name', 'type', 'title', 'body',
+        'target_section', 'is_read', 'created_at'
+      ]) &&
+      data.keys().hasOnly([
+        'recipient_id', 'sender_id', 'sender_name', 'type', 'title', 'body',
+        'related_id', 'target_section', 'is_read', 'is_dismissed',
+        'read_at', 'dismissed_at', 'created_at'
+      ]) &&
+      isSmallId(data.recipient_id) &&
+      isSmallId(data.sender_id) &&
+      data.sender_name is string && data.sender_name.size() >= 2 && data.sender_name.size() <= 480 &&
+      data.type in [
+        'new_chat', 'new_message', 'new_enrollment', 'new_comment',
+        'payment_approved', 'group_added', 'class_reminder', 'subscription_update', 'admin_notice', 'general'
+      ] &&
+      data.title is string && data.title.size() >= 1 && data.title.size() <= 640 &&
+      data.body is string && data.body.size() >= 1 && data.body.size() <= 2000 &&
+      (!('related_id' in data) || (data.related_id is string && data.related_id.size() <= 128)) &&
+      data.target_section in ['marketplace', 'mypage', 'workspace', 'classroom'] &&
+      data.is_read is bool &&
+      (!('is_dismissed' in data) || data.is_dismissed is bool) &&
+      (!('read_at' in data) || data.read_at is timestamp) &&
+      (!('dismissed_at' in data) || data.dismissed_at is timestamp) &&
+      data.created_at is timestamp;
+    }
+
+    function isValidMeetingRoom(data) {
+      return data.keys().hasAll([
+        'title', 'sender_id', 'sender_name', 'target_type',
+        'recipient_ids', 'recipient_names', 'has_link', 'created_at', 'updated_at'
+      ]) &&
+      data.keys().hasOnly([
+        'title', 'sender_id', 'sender_name', 'target_type',
+        'recipient_ids', 'recipient_names', 'group_id', 'group_title',
+        'scheduled_at', 'duration_minutes', 'alerts_enabled', 'reminder_minutes_before',
+        'notes', 'has_link',
+        'is_deleted', 'deleted_at', 'deleted_by', 'delete_reason',
+        'created_at', 'updated_at'
+      ]) &&
+      data.title is string && data.title.size() >= 2 && data.title.size() <= 640 &&
+      isSmallId(data.sender_id) &&
+      data.sender_name is string && data.sender_name.size() >= 2 && data.sender_name.size() <= 480 &&
+      data.target_type in ['individual', 'group'] &&
+      data.recipient_ids is list && data.recipient_ids.size() >= 1 &&
+      isSmallId(data.recipient_ids[0]) &&
+      data.recipient_names is list && data.recipient_names.size() >= 1 &&
+      data.recipient_names[0] is string && data.recipient_names[0].size() <= 480 &&
+      data.recipient_names.size() == data.recipient_ids.size() &&
+      (data.target_type != 'individual' || data.recipient_ids.size() == 1) &&
+      isOptionalSmallId(data, 'group_id') &&
+      (!('group_title' in data) || (data.group_title is string && data.group_title.size() <= 640)) &&
+      (!('scheduled_at' in data) || data.scheduled_at is timestamp) &&
+      (!('duration_minutes' in data) || (data.duration_minutes is number && data.duration_minutes >= 15 && data.duration_minutes <= 480)) &&
+      (!('alerts_enabled' in data) || data.alerts_enabled is bool) &&
+      (!('reminder_minutes_before' in data) || (data.reminder_minutes_before is number && data.reminder_minutes_before >= 0 && data.reminder_minutes_before <= 10080)) &&
+      (!('notes' in data) || (data.notes is string && data.notes.size() <= 12000)) &&
+      data.has_link is bool &&
+      (!('is_deleted' in data) || data.is_deleted is bool) &&
+      (!('deleted_at' in data) || data.deleted_at is timestamp) &&
+      isOptionalSmallId(data, 'deleted_by') &&
+      (!('delete_reason' in data) || (data.delete_reason is string && data.delete_reason.size() <= 600)) &&
+      data.created_at is timestamp &&
+      data.updated_at is timestamp;
+    }
+
+    function isValidMeetingRoomVault(data) {
+      return data.keys().hasAll(['encrypted_url', 'iv', 'sender_id', 'updated_at']) &&
+        data.keys().hasOnly(['encrypted_url', 'iv', 'vault_key', 'sender_id', 'updated_at']) &&
+        data.encrypted_url is string && data.encrypted_url.size() >= 10 && data.encrypted_url.size() <= 4000 &&
+        data.iv is string && data.iv.size() >= 8 && data.iv.size() <= 120 &&
+        (!('vault_key' in data) || (data.vault_key is string && data.vault_key.size() >= 32 && data.vault_key.size() <= 128)) &&
+        isSmallId(data.sender_id) &&
+        data.updated_at is timestamp;
+    }
+
+    function isValidMarketplaceRating(data) {
+      return data.keys().hasAll([
+        'target_type', 'provider_id', 'rater_id', 'rater_name',
+        'stars', 'created_at', 'updated_at'
+      ]) &&
+      data.keys().hasOnly([
+        'target_type', 'provider_id', 'listing_id', 'enrollment_id', 'rater_id', 'rater_name',
+        'stars', 'comment', 'created_at', 'updated_at'
+      ]) &&
+      data.target_type in ['provider', 'listing'] &&
+      isSmallId(data.provider_id) &&
+      isOptionalSmallId(data, 'listing_id') &&
+      isOptionalSmallId(data, 'enrollment_id') &&
+      isSmallId(data.rater_id) &&
+      data.rater_name is string && data.rater_name.size() >= 2 && data.rater_name.size() <= 480 &&
+      data.stars is number && data.stars >= 1 && data.stars <= 5 &&
+      (!('comment' in data) || (data.comment is string && data.comment.size() <= 12000)) &&
+      data.created_at is timestamp &&
+      data.updated_at is timestamp;
+    }
+
+    function isValidNotificationDevice(data) {
+      return data.keys().hasAll([
+        'uid', 'device_id', 'platform', 'permission_status', 'background_enabled', 'updated_at'
+      ]) &&
+      data.keys().hasOnly([
+        'uid', 'device_id', 'platform', 'permission_status',
+        'background_enabled', 'battery_unrestricted', 'fcm_token', 'updated_at'
+      ]) &&
+      isSmallId(data.uid) &&
+      isSmallId(data.device_id) &&
+      data.platform in ['web', 'pwa', 'android', 'ios'] &&
+      data.permission_status in ['granted', 'denied', 'default', 'unsupported'] &&
+      data.background_enabled is bool &&
+      (!('battery_unrestricted' in data) || data.battery_unrestricted is bool) &&
+      (!('fcm_token' in data) || (data.fcm_token is string && data.fcm_token.size() <= 512)) &&
+      data.updated_at is timestamp;
+    }
+
+    function isValidStoredFile(data) {
+      return data.keys().hasAll([
+        'id', 'owner_id', 'folder', 'file_name', 'content_type',
+        'file_size', 'chunk_count', 'visibility', 'created_at', 'updated_at'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'owner_id', 'folder', 'file_name', 'content_type',
+        'file_size', 'chunk_count', 'visibility', 'allowed_user_id',
+        'secondary_allowed_user_id', 'created_at', 'updated_at'
+      ]) &&
+      isSmallId(data.id) &&
+      isSmallId(data.owner_id) &&
+      data.folder in ['avatars', 'profile_attachments', 'subscriptions', 'receipts', 'chat_files', 'homework_files'] &&
+      data.file_name is string && data.file_name.size() >= 1 && data.file_name.size() <= 480 &&
+      data.content_type is string && data.content_type.size() >= 1 && data.content_type.size() <= 160 &&
+      data.file_size is number && data.file_size >= 1 && data.file_size <= 26214400 &&
+      data.chunk_count is number && data.chunk_count >= 1 && data.chunk_count <= 85 &&
+      data.visibility in ['signed_in', 'restricted'] &&
+      isOptionalSmallId(data, 'allowed_user_id') &&
+      isOptionalSmallId(data, 'secondary_allowed_user_id') &&
+      data.created_at is timestamp &&
+      data.updated_at is timestamp;
+    }
+
+    function isValidStoredFileChunk(data) {
+      return data.keys().hasAll(['index', 'owner_id', 'data', 'created_at']) &&
+        data.keys().hasOnly(['index', 'owner_id', 'data', 'created_at']) &&
+        data.index is number && data.index >= 0 && data.index < 85 &&
+        isSmallId(data.owner_id) &&
+        data.data is string && data.data.size() >= 1 && data.data.size() <= 500000 &&
+        data.created_at is timestamp;
+    }
+
+    function canReadStoredFileData(data) {
+      return isVerifiedUser() && (
+        data.visibility == 'signed_in' ||
+        data.owner_id == request.auth.uid ||
+        ('allowed_user_id' in data && data.allowed_user_id == request.auth.uid) ||
+        ('secondary_allowed_user_id' in data && data.secondary_allowed_user_id == request.auth.uid) ||
+        (
+          data.folder == 'homework_files' && (
+            ('allowed_user_id' in data && isLinkedParentOf(data.allowed_user_id)) ||
+            isLinkedParentOf(data.owner_id)
+          )
+        ) ||
+        isAdmin()
+      );
+    }
+
+    function isValidParentStudentLinkCode(data) {
+      return data.keys().hasAll([
+        'code', 'student_uid', 'student_name', 'created_by_uid',
+        'created_by_role', 'status', 'expires_at', 'created_at'
+      ]) &&
+      data.keys().hasOnly([
+        'code', 'student_uid', 'student_name', 'created_by_uid', 'created_by_role',
+        'provider_id', 'enrollment_id', 'enrollment_ids',
+        'status', 'used_by_parent_uid', 'used_at', 'expires_at', 'created_at'
+      ]) &&
+      isValidSixDigitCode(data.code) &&
+      isSmallId(data.student_uid) &&
+      data.student_name is string && data.student_name.size() >= 1 && data.student_name.size() <= 480 &&
+      isSmallId(data.created_by_uid) &&
+      data.created_by_role in ['student', 'instructor', 'academy', 'assigned_teacher'] &&
+      isOptionalSmallId(data, 'provider_id') &&
+      isOptionalSmallId(data, 'enrollment_id') &&
+      (!('enrollment_ids' in data) || (
+        data.enrollment_ids is list &&
+        data.enrollment_ids.size() <= 50 &&
+        (data.enrollment_ids.size() == 0 || isSmallId(data.enrollment_ids[0]))
+      )) &&
+      data.status in ['active', 'used', 'revoked'] &&
+      isOptionalSmallId(data, 'used_by_parent_uid') &&
+      (!('used_at' in data) || data.used_at is timestamp) &&
+      data.expires_at is timestamp &&
+      data.created_at is timestamp;
+    }
+
+    function isValidParentStudentLink(data) {
+      return data.keys().hasAll([
+        'parent_uid', 'parent_name', 'student_uid', 'student_name',
+        'link_code', 'linked_by_uid', 'status', 'created_at', 'updated_at'
+      ]) &&
+      data.keys().hasOnly([
+        'parent_uid', 'parent_name', 'student_uid', 'student_name',
+        'link_code', 'linked_by_uid', 'status', 'created_at', 'updated_at'
+      ]) &&
+      isSmallId(data.parent_uid) &&
+      data.parent_name is string && data.parent_name.size() >= 1 && data.parent_name.size() <= 480 &&
+      isSmallId(data.student_uid) &&
+      data.student_name is string && data.student_name.size() >= 1 && data.student_name.size() <= 480 &&
+      isValidSixDigitCode(data.link_code) &&
+      isSmallId(data.linked_by_uid) &&
+      data.status in ['active', 'revoked'] &&
+      data.created_at is timestamp &&
+      data.updated_at is timestamp;
+    }
+
+    function isValidAdminAuditLog(data) {
+      return data.keys().hasAll([
+        'actor_uid', 'action_type', 'target_user_id', 'target_collection',
+        'target_doc_id', 'reason', 'summary', 'shared_party_preserved', 'created_at'
+      ]) &&
+      data.keys().hasOnly([
+        'actor_uid', 'actor_email', 'action_type', 'target_user_id',
+        'target_collection', 'target_doc_id', 'reason', 'summary',
+        'shared_party_preserved', 'before_snapshot', 'after_snapshot', 'created_at'
+      ]) &&
+      isSmallId(data.actor_uid) &&
+      (!('actor_email' in data) || (data.actor_email is string && data.actor_email.size() <= 320)) &&
+      data.action_type is string && data.action_type.size() >= 2 && data.action_type.size() <= 120 &&
+      isSmallId(data.target_user_id) &&
+      data.target_collection is string && data.target_collection.size() >= 2 && data.target_collection.size() <= 120 &&
+      data.target_doc_id is string && data.target_doc_id.size() >= 1 && data.target_doc_id.size() <= 128 &&
+      data.reason is string && data.reason.size() >= 3 && data.reason.size() <= 600 &&
+      data.summary is string && data.summary.size() >= 2 && data.summary.size() <= 1200 &&
+      data.shared_party_preserved is bool &&
+      (!('before_snapshot' in data) || (data.before_snapshot is map && data.before_snapshot.size() <= 25)) &&
+      (!('after_snapshot' in data) || (data.after_snapshot is map && data.after_snapshot.size() <= 25)) &&
+      data.created_at is timestamp;
+    }
+
+    // Admins collection
+    match /admins/{adminId} {
+      allow get: if isOwner(adminId) || isAdmin();
+      allow list, write: if false;
+    }
+
+    // Username reservations (signed-in exact-match existence check only; no email field, listing & unauth reads blocked)
+    match /usernames/{username} {
+      allow get: if isSignedIn() && isValidUsernameStr(username);
+      allow list: if false;
+      allow create: if isValidUsernameStr(username) &&
+        isValidUsernameDoc(incoming()) &&
+        incoming().username == username && (
+          isAdmin() || (
+            isSignedIn() &&
+            incoming().uid == request.auth.uid &&
+            incoming().created_at == request.time &&
+            incoming().updated_at == request.time
+          )
+        );
+      allow update: if isValidUsernameStr(username) &&
+        isValidUsernameDoc(incoming()) &&
+        incoming().username == username && (
+          isAdmin() || (
+            isSignedIn() &&
+            existing().uid == request.auth.uid &&
+            incoming().uid == existing().uid &&
+            incoming().created_at == existing().created_at &&
+            incoming().updated_at == request.time
+          )
+        );
+      allow delete: if isSignedIn() &&
+        (existing().uid == request.auth.uid || isAdmin());
+    }
+
+    // Internal rate-limit buckets (Admin SDK only)
+    match /_rate_limits/{bucketId} {
+      allow read, write: if false;
+    }
+
+    // Zero-PII SHA-256 Email Hash Lookup Index (Scoped to owner, academies, and admins; list blocked)
+    match /email_lookup/{emailHash} {
+      allow get: if isValidSha256Hex(emailHash) &&
+        isVerifiedUser() &&
+        isUserActiveOnly() && (
+          isAcademyAccount() ||
+          isAdmin() ||
+          (resource != null && existing().uid == request.auth.uid)
+        );
+      allow list: if false;
+      allow create: if isValidSha256Hex(emailHash) &&
+        isVerifiedUser() &&
+        isValidEmailLookup(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().created_at == request.time &&
+        incoming().updated_at == request.time;
+      allow update: if isVerifiedUser() &&
+        isValidEmailLookup(incoming()) &&
+        existing().uid == request.auth.uid &&
+        incoming().uid == existing().uid &&
+        incoming().created_at == existing().created_at &&
+        incoming().updated_at == request.time;
+      allow delete: if isVerifiedUser() &&
+        (existing().uid == request.auth.uid || isAdmin());
+    }
+
+    // Academy Invite Join Codes Index (Exact-match lookup only, listing blocked)
+    match /academy_invite_codes/{code} {
+      allow get: if isValidJoinCode(code) && isVerifiedUser();
+      allow list: if false;
+      allow create: if isValidJoinCode(code) &&
+        isVerifiedUser() &&
+        isUserActiveOnly() &&
+        isAcademyAccount() &&
+        isValidAcademyInviteCode(incoming()) &&
+        incoming().code == code &&
+        incoming().academy_id == request.auth.uid &&
+        incoming().created_at == request.time &&
+        incoming().updated_at == request.time;
+      allow update: if isVerifiedUser() &&
+        isUserActiveOnly() &&
+        isValidAcademyInviteCode(incoming()) &&
+        existing().academy_id == request.auth.uid &&
+        incoming().academy_id == existing().academy_id &&
+        incoming().code == existing().code &&
+        incoming().teacher_doc_id == existing().teacher_doc_id &&
+        incoming().created_at == existing().created_at &&
+        incoming().updated_at == request.time;
+      allow delete: if isVerifiedUser() &&
+        ((isUserActiveOnly() && existing().academy_id == request.auth.uid) || isAdmin());
+    }
+
+    // Users public directory (PII isolated in /private/info)
+    match /users/{userId} {
+      allow get: if isAdmin() ||
+        isOwner(userId) ||
+        isSignedIn() ||
+        (resource != null && existing().role in ['instructor', 'academy']);
+      allow list: if isAdmin() || (
+        isSignedIn() &&
+        (
+          resource.data.uid == request.auth.uid ||
+          (
+            (!('is_deleted' in resource.data) || resource.data.is_deleted == false) &&
+            resource.data.role in ['instructor', 'academy']
+          )
+        )
+      );
+      allow create: if isAdmin() || (
+        isOwner(userId) &&
+        isValidId(userId) &&
+        (!('uid' in incoming()) || incoming().uid == request.auth.uid) &&
+        (
+          !('role' in incoming()) ||
+          incoming().role in ['student', 'parent', 'instructor', 'academy'] ||
+          (
+            isVerifiedUser() &&
+            isAdminClaims() &&
+            incoming().role == 'super_admin'
+          )
+        ) &&
+        (
+          !('is_verified' in incoming()) ||
+          incoming().is_verified == false ||
+          (
+            isVerifiedUser() &&
+            isAdminClaims()
+          )
+        ) &&
+        (
+          !('subscription_status' in incoming()) ||
+          incoming().subscription_status == 'none'
+        ) &&
+        (
+          !('account_status' in incoming()) ||
+          incoming().account_status == 'active'
+        ) &&
+        (
+          !('is_deleted' in incoming()) ||
+          incoming().is_deleted == false
+        ) &&
+        !incoming().keys().hasAny([
+          'payment_info',
+          'suspended_until', 'moderation_reason', 'moderated_at', 'moderated_by',
+          'deleted_at', 'deleted_by', 'delete_reason', 'pre_delete_account_status',
+          'listing_credits', 'subscription_plan', 'free_listings_used', 'free_listings_override'
+        ])
+      );
+      allow update: if isAdmin() || (
+        isOwner(userId) &&
+        (!('uid' in incoming()) || incoming().uid == request.auth.uid) &&
+        (
+          isUserRecordActive(existing()) ||
+          (
+            existing().get('is_deleted', false) == false &&
+            existing().get('account_status', 'active') == 'suspended' &&
+            incoming().account_status == 'active' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['account_status', 'updated_at']) &&
+            exists(/databases/$(database)/documents/users/$(userId)/private/moderation) &&
+            get(/databases/$(database)/documents/users/$(userId)/private/moderation).data.get('suspended_until', request.time) < request.time
+          )
+        ) &&
+        !incoming().diff(existing()).affectedKeys().hasAny([
+          'payment_info', 'is_deleted', 'deleted_at', 'deleted_by', 'delete_reason',
+          'pre_delete_account_status', 'moderation_reason', 'moderated_at', 'moderated_by',
+          'suspended_until',
+          'listing_credits', 'subscription_plan', 'free_listings_used', 'free_listings_override'
+        ]) &&
+        (
+          !('role' in incoming().diff(existing()).affectedKeys()) ||
+          (
+            existing().get('role', 'student') != 'super_admin' &&
+            incoming().role in ['student', 'parent', 'instructor', 'academy']
+          ) ||
+          (
+            isVerifiedUser() &&
+            isAdminClaims() &&
+            incoming().role == 'super_admin'
+          )
+        ) &&
+        (
+          !('is_verified' in incoming().diff(existing()).affectedKeys()) ||
+          incoming().is_verified == existing().get('is_verified', false) ||
+          (
+            isVerifiedUser() &&
+            isAdminClaims()
+          )
+        ) &&
+        (
+          !('account_status' in incoming().diff(existing()).affectedKeys()) ||
+          (
+            existing().get('account_status', 'active') == 'suspended' &&
+            incoming().account_status == 'active'
+          )
+        ) &&
+        (
+          !('subscription_status' in incoming().diff(existing()).affectedKeys()) ||
+          incoming().subscription_status == 'none' ||
+          (
+            incoming().subscription_status == 'pending_approval' &&
+            isVerifiedUser() &&
+            subscriptionsEnabled()
+          )
+        )
+      );
+      allow delete: if false;
+
+      // Isolated PII & Moderation Metadata
+      match /private/{docId} {
+        allow read: if isOwner(userId) || isAdmin();
+        allow create, update: if (
+          docId == 'info' &&
+          isOwner(userId) &&
+          (!('uid' in incoming()) || incoming().uid == userId)
+        ) || (
+          docId == 'moderation' &&
+          isAdmin() &&
+          isValidUserModerationInfo(incoming()) &&
+          incoming().uid == userId &&
+          incoming().updated_at == request.time
+        );
+        allow delete: if docId == 'moderation' && isAdmin();
+      }
+
+      // Isolated Provider Payment Instructions (restricted to owner, admin, or students with an active chat/enrollment grant)
+      match /payment/{docId} {
+        allow get: if docId == 'info' &&
+          isVerifiedUser() && (
+            isOwner(userId) ||
+            isAdmin() ||
+            (
+              isUserActiveOnly() &&
+              exists(/databases/$(database)/documents/users/$(userId)/payment_access/$(request.auth.uid))
+            )
+          );
+        allow list: if (isVerifiedUser() && isOwner(userId)) || isAdmin();
+        allow create, update: if docId == 'info' &&
+          isVerifiedUser() &&
+          isUserActiveOnly() &&
+          (isOwner(userId) || isAdmin()) &&
+          isValidUserPaymentInfo(incoming()) &&
+          incoming().uid == userId &&
+          incoming().updated_at == request.time;
+        allow delete: if isAdmin() || (isVerifiedUser() && isOwner(userId));
+      }
+
+      // Access grants enabling enrolled or chatting students to read a provider's payment/info doc
+      match /payment_access/{viewerUid} {
+        allow get: if isVerifiedUser() && (isOwner(userId) || isOwner(viewerUid) || isAdmin());
+        allow list: if isVerifiedUser() && (isOwner(userId) || isAdmin());
+        allow create, update: if isAdmin() || (
+          isValidId(userId) &&
+          isValidId(viewerUid) &&
+          isVerifiedUser() &&
+          isUserActiveOnly() &&
+          (isOwner(viewerUid) || isOwner(userId)) &&
+          incoming().updated_at == request.time &&
+          isValidPaymentAccessDoc(incoming(), userId, viewerUid)
+        );
+        allow delete: if isAdmin() || (isVerifiedUser() && isOwner(userId));
+      }
+
+      // Parent-managed children profiles
+      match /children/{childId} {
+        allow read: if (isVerifiedUser() && isOwner(userId)) || isAdmin();
+        allow create: if isValidId(userId) &&
+          isValidId(childId) &&
+          isVerifiedUser() &&
+          (isOwner(userId) || isAdmin()) &&
+          isValidChildProfile(incoming()) &&
+          incoming().parent_id == userId &&
+          incoming().created_at == request.time;
+        allow update: if isVerifiedUser() &&
+          isOwner(userId) &&
+          isValidChildProfile(incoming()) &&
+          incoming().parent_id == existing().parent_id &&
+          incoming().created_at == existing().created_at &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'full_name', 'age', 'grade_level', 'learning_goals'
+          ]);
+        allow delete: if isVerifiedUser() && (isOwner(userId) || isAdmin());
+      }
+
+      // Per-user device notification & background sync registrations
+      match /notification_devices/{deviceId} {
+        allow read: if isOwner(userId) || isAdmin();
+        allow create, update: if isValidId(deviceId) &&
+          isOwner(userId) &&
+          isValidNotificationDevice(incoming()) &&
+          incoming().uid == userId &&
+          incoming().device_id == deviceId &&
+          incoming().updated_at == request.time;
+        allow delete: if isOwner(userId) || isAdmin();
+      }
+    }
+
+    // Academy Teachers Roster (Academy Admin + Scoped Teacher Access/Self-Claim)
+    match /academy_teachers/{teacherId} {
+      allow read: if isVerifiedUser() && (
+        existing().academy_id == request.auth.uid ||
+        ('teacher_uid' in existing() && existing().teacher_uid == request.auth.uid) ||
+        ('invited_uid' in existing() && existing().invited_uid == request.auth.uid) ||
+        isAdmin()
+      );
+      allow create, update: if isVerifiedUser() &&
+        isUserActiveOnly() &&
+        isValidAcademyTeacher(incoming()) &&
+        incoming().updated_at == request.time &&
+        (
+          (
+            resource == null &&
+            isValidId(teacherId) &&
+            isAcademyAccount() &&
+            incoming().academy_id == request.auth.uid &&
+            (!('teacher_uid' in incoming()) || exists(/databases/$(database)/documents/users/$(incoming().teacher_uid))) &&
+            (!('invited_uid' in incoming()) || exists(/databases/$(database)/documents/users/$(incoming().invited_uid))) &&
+            (!('joined_at' in incoming()) || incoming().joined_at == request.time) &&
+            incoming().created_at == request.time
+          ) ||
+          (
+            resource != null &&
+            incoming().academy_id == existing().academy_id &&
+            incoming().created_at == existing().created_at && (
+          (
+            existing().academy_id == request.auth.uid &&
+            (!('teacher_uid' in incoming()) || exists(/databases/$(database)/documents/users/$(incoming().teacher_uid))) &&
+            (!('invited_uid' in incoming()) || exists(/databases/$(database)/documents/users/$(incoming().invited_uid))) &&
+            (!('joined_at' in incoming()) || ('joined_at' in existing() && incoming().joined_at == existing().joined_at) || incoming().joined_at == request.time) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'academy_name', 'teacher_name', 'specialty', 'branch_name',
+              'teacher_uid', 'teacher_username', 'join_code', 'invite_status',
+              'invited_uid', 'invited_email_hash', 'joined_at', 'status', 'private_notes', 'updated_at'
+            ])
+          ) ||
+          (
+            existing().status == 'active' &&
+            (!('teacher_uid' in existing()) || existing().teacher_uid == request.auth.uid) &&
+            incoming().teacher_uid == request.auth.uid &&
+            incoming().invite_status == 'linked' &&
+            incoming().joined_at == request.time &&
+            (!('invited_uid' in incoming().diff(existing()).affectedKeys()) || !('invited_uid' in incoming()) || incoming().invited_uid == request.auth.uid) &&
+            (!('teacher_username' in incoming()) || (
+              exists(/databases/$(database)/documents/usernames/$(incoming().teacher_username)) &&
+              get(/databases/$(database)/documents/usernames/$(incoming().teacher_username)).data.uid == request.auth.uid
+            )) &&
+            (
+              ('invited_uid' in existing() && existing().invited_uid == request.auth.uid) ||
+              (
+                'join_code' in existing() &&
+                exists(/databases/$(database)/documents/academy_invite_codes/$(existing().join_code)) &&
+                get(/databases/$(database)/documents/academy_invite_codes/$(existing().join_code)).data.teacher_doc_id == teacherId
+              )
+            ) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'teacher_uid', 'teacher_username', 'invite_status', 'invited_uid', 'joined_at', 'updated_at'
+            ])
+          )
+            )
+          )
+        );
+      allow delete: if isVerifiedUser() && (
+          (isUserActiveOnly() && existing().academy_id == request.auth.uid) ||
+          isAdmin()
+        );
+    }
+
+    // Activity logs
+    match /user_activity_logs/{logId} {
+      allow read: if isSignedIn() && (existing().user_id == request.auth.uid || isAdmin());
+      allow create: if isValidId(logId) &&
+        isSignedIn() &&
+        isValidActivityLog(incoming()) &&
+        incoming().user_id == request.auth.uid &&
+        incoming().created_at == request.time;
+      allow update, delete: if false;
+    }
+
+    // Immutable Super Admin Audit Logs (Append-only)
+    match /admin_audit_logs/{logId} {
+      allow read: if isAdmin();
+      allow create: if isValidId(logId) &&
+        isAdmin() &&
+        isValidAdminAuditLog(incoming()) &&
+        incoming().actor_uid == request.auth.uid &&
+        incoming().created_at == request.time;
+      allow update, delete: if false;
+    }
+
+    // Admin-controlled Platform Subscription, App Release, Contact Links, Feature Flags, Remote Variables & Soft-Delete Defaults
+    match /platform_settings/{settingId} {
+      allow get: if settingId in [
+        'subscriptions', 'app_release', 'contact_links', 'feature_flags', 'remote_variables'
+      ] || (settingId == 'soft_delete_defaults' && isAdmin());
+      allow list: if false;
+      allow create, update: if isAdmin() &&
+        incoming().updated_by == request.auth.uid &&
+        incoming().updated_at == request.time &&
+        (
+          (settingId == 'subscriptions' && isValidSubscriptionSettings(incoming())) ||
+          (settingId == 'app_release' && isValidAppReleaseConfig(incoming())) ||
+          (settingId == 'contact_links' && isValidContactLinksConfig(incoming())) ||
+          (settingId == 'feature_flags' && isValidFeatureFlagsConfig(incoming())) ||
+          (settingId == 'remote_variables' && isValidRemoteVariablesConfig(incoming())) ||
+          (settingId == 'soft_delete_defaults' && isValidSoftDeleteDefaultsConfig(incoming()))
+        );
+      allow delete: if false;
+    }
+
+    // Anti-replay verified payment claim ledger
+    match /verified_payments/{claimId} {
+      allow get: if isVerifiedUser() && (
+        resource == null ||
+        existing().user_id == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isVerifiedUser() && (resource.data.user_id == request.auth.uid || isAdmin());
+      allow create: if isValidId(claimId) &&
+        isVerifiedUser() &&
+        isValidVerifiedPaymentClaim(incoming()) &&
+        incoming().tx_key == claimId &&
+        incoming().user_id == request.auth.uid &&
+        incoming().created_at == request.time &&
+        subscriptionsEnabled() &&
+        matchesConfiguredClaimPrice(incoming());
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
+    // SaaS Subscriptions (Receipt-free Smart Auto Recognition & Admin Control)
+    match /subscriptions/{subscriptionId} {
+      allow read: if isVerifiedUser() && (existing().user_id == request.auth.uid || isAdmin());
+      allow create, update: if isVerifiedUser() &&
+        isValidSubscription(incoming()) &&
+        incoming().updated_at == request.time &&
+        (
+          (
+            resource == null &&
+            isValidId(subscriptionId) &&
+            isUserActiveOnly() &&
+            incoming().get('is_deleted', false) == false &&
+            !incoming().keys().hasAny(['deleted_at', 'deleted_by', 'delete_reason', 'pre_delete_status']) &&
+            incoming().user_id == request.auth.uid &&
+            incoming().created_at == request.time &&
+            subscriptionsEnabled() &&
+            matchesConfiguredPrice(incoming()) &&
+            matchesConfiguredMethod(incoming()) &&
+            incoming().payer_identifier is string &&
+            incoming().payer_identifier.size() >= 3 &&
+            incoming().transaction_reference is string &&
+            incoming().transaction_reference.size() >= 6 &&
+            isValidId(incoming().claim_id) &&
+            existsAfter(/databases/$(database)/documents/verified_payments/$(incoming().claim_id)) &&
+            !autoUnlockEnabled() &&
+            incoming().status == 'pending_approval' &&
+            incoming().verification_mode == 'manual_admin'
+          ) ||
+          (
+            resource != null &&
+            incoming().user_id == existing().user_id &&
+            incoming().created_at == existing().created_at &&
+            !(existing().status == 'expired' && incoming().status == 'active') &&
+            (
+              incoming().status != 'active' ||
+              (
+                (!('is_deleted' in incoming()) || incoming().is_deleted == false) &&
+                (!('end_date' in incoming()) || incoming().end_date > request.time)
+              )
+            ) &&
+            isAdmin()
+          )
+        );
+      allow delete: if false;
+    }
+
+    // Marketplace Listings
+    match /listings/{listingId} {
+      allow read: if existing().status == 'active' || (
+        isVerifiedUser() && (existing().creator_id == request.auth.uid || isAdmin())
+      );
+      allow create, update: if isVerifiedUser() &&
+        isValidListing(incoming()) &&
+        incoming().updated_at == request.time &&
+        (
+          (
+            resource == null &&
+            isValidId(listingId) &&
+            isUserActiveOnly() &&
+            incoming().creator_id == request.auth.uid &&
+            incoming().status == 'active' &&
+            incoming().get('is_deleted', false) == false &&
+            !incoming().keys().hasAny(['payment_info', 'contact_info', 'deleted_at', 'deleted_by', 'delete_reason', 'pre_delete_status']) &&
+            incoming().created_at == request.time &&
+            (
+              incoming().listing_type == 'request' ||
+              (
+                incoming().listing_type == 'offer' &&
+                exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+                canCreateOfferByUser(get(/databases/$(database)/documents/users/$(request.auth.uid)).data)
+              )
+            )
+          ) ||
+          (
+            resource != null &&
+            incoming().creator_id == existing().creator_id &&
+            incoming().listing_type == existing().listing_type &&
+            incoming().created_at == existing().created_at &&
+            (
+          (
+            isAdmin() &&
+            incoming().price == existing().price &&
+            incoming().currency == existing().currency &&
+            incoming().pricing_model == existing().pricing_model &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'description', 'status', 'listing_tier', 'duration_days', 'expires_at',
+              'is_deleted', 'deleted_at', 'deleted_by', 'delete_reason', 'pre_delete_status', 'updated_at'
+            ]) &&
+            (
+              incoming().status != 'active' ||
+              (
+                (!('is_deleted' in incoming()) || incoming().is_deleted == false) &&
+                (!('expires_at' in incoming()) || incoming().expires_at > request.time)
+              )
+            )
+          ) ||
+          (
+            isUserActiveOnly() &&
+            existing().creator_id == request.auth.uid &&
+            existing().status != 'moderated' &&
+            (!('is_deleted' in existing()) || existing().is_deleted == false) &&
+            (
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'creator_name', 'creator_role', 'creator_avatar_url', 'creator_bio', 'creator_experiences',
+                  'creator_certificates', 'creator_licenses', 'creator_gender',
+                  'payment_receiving_groups',
+                  'sector', 'title', 'description', 'session_format', 'pricing_model', 'price',
+                  'currency', 'max_capacity', 'schedule_days', 'total_duration',
+                  'teaching_languages', 'status', 'updated_at'
+                ]) &&
+                (
+                  !('creator_role' in incoming().diff(existing()).affectedKeys()) || (
+                    exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+                    incoming().creator_role == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role
+                  )
+                ) &&
+                (
+                  existing().listing_type == 'request' ||
+                  (
+                    exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+                    get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['instructor', 'academy']
+                  )
+                )
+              ) ||
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'creator_name', 'creator_role', 'creator_avatar_url', 'creator_bio', 'creator_experiences',
+                  'creator_certificates', 'creator_licenses', 'creator_gender', 'updated_at'
+                ]) &&
+                (
+                  !('creator_role' in incoming().diff(existing()).affectedKeys()) || (
+                    exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+                    incoming().creator_role == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role
+                  )
+                )
+              ) ||
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'is_deleted', 'deleted_at', 'deleted_by', 'delete_reason', 'pre_delete_status', 'status', 'updated_at'
+                ]) &&
+                incoming().is_deleted == true &&
+                incoming().deleted_by == request.auth.uid &&
+                incoming().deleted_at == request.time &&
+                incoming().status == 'closed'
+              ) ||
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'listing_tier', 'duration_days', 'expires_at', 'status', 'updated_at'
+                ]) &&
+                existing().listing_type == 'offer' &&
+                incoming().listing_tier in ['monthly', 'annual'] &&
+                incoming().duration_days is number &&
+                incoming().duration_days >= 1 &&
+                incoming().duration_days <= 3650 &&
+                incoming().expires_at is timestamp &&
+                incoming().expires_at > request.time &&
+                incoming().status == 'active' &&
+                hasActiveListingSubscription(get(/databases/$(database)/documents/users/$(request.auth.uid)).data)
+              )
+            )
+          )
+            )
+          )
+        );
+      allow delete: if false;
+
+      match /comments/{commentId} {
+        allow get: if canReadListingComment(get(/databases/$(database)/documents/listings/$(listingId)).data);
+        allow list: if resource.data.listing_id == listingId;
+        allow create: if isValidId(listingId) &&
+          isValidId(commentId) &&
+          isVerifiedUser() &&
+          isUserActiveOnly() &&
+          isValidListingComment(incoming()) &&
+          incoming().listing_id == listingId &&
+          incoming().author_id == request.auth.uid &&
+          incoming().created_at == request.time &&
+          exists(/databases/$(database)/documents/listings/$(listingId)) &&
+          incoming().listing_creator_id == get(/databases/$(database)/documents/listings/$(listingId)).data.creator_id;
+        allow update: if isVerifiedUser() &&
+          isUserActiveOnly() &&
+          isValidListingComment(incoming()) &&
+          incoming().listing_id == existing().listing_id &&
+          incoming().listing_creator_id == existing().listing_creator_id &&
+          incoming().author_id == existing().author_id &&
+          incoming().created_at == existing().created_at &&
+          incoming().updated_at == request.time &&
+          existing().author_id == request.auth.uid &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['content', 'updated_at']);
+        allow delete: if isVerifiedUser() && (
+            existing().author_id == request.auth.uid ||
+            isAdmin()
+          );
+      }
+    }
+
+    // Contextual Negotiation Chats & Messages
+    match /chats/{chatId} {
+      allow get: if isVerifiedUser() && (
+        resource == null ||
+        existing().student_id == request.auth.uid ||
+        existing().provider_id == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isVerifiedUser() && (
+        resource.data.student_id == request.auth.uid ||
+        resource.data.provider_id == request.auth.uid ||
+        isAdmin()
+      );
+      allow create, update: if isVerifiedUser() &&
+        isValidChat(incoming()) &&
+        (
+          (
+            resource == null &&
+            isValidId(chatId) &&
+            isUserActiveOnly() &&
+            (incoming().student_id == request.auth.uid || incoming().provider_id == request.auth.uid) &&
+            incoming().agreement_status == 'negotiating' &&
+            (!('last_message_sender_id' in incoming()) || incoming().last_message_sender_id == request.auth.uid) &&
+            (!('last_message_at' in incoming()) || incoming().last_message_at == request.time) &&
+            (!('student_last_read_at' in incoming()) || (incoming().student_id == request.auth.uid && incoming().student_last_read_at == request.time)) &&
+            (!('provider_last_read_at' in incoming()) || (incoming().provider_id == request.auth.uid && incoming().provider_last_read_at == request.time)) &&
+            incoming().created_at == request.time &&
+            incoming().updated_at == request.time && (
+              exists(/databases/$(database)/documents/listings/$(incoming().listing_id)) ||
+              (
+                incoming().listing_id in ['academy_teacher_chat', 'group_invite_join'] &&
+                incoming().student_id != incoming().provider_id &&
+                exists(/databases/$(database)/documents/users/$(incoming().student_id)) &&
+                exists(/databases/$(database)/documents/users/$(incoming().provider_id)) &&
+                (incoming().listing_id != 'group_invite_join' || incoming().student_id == request.auth.uid)
+              )
+            )
+          ) ||
+          (
+            resource != null &&
+            incoming().listing_id == existing().listing_id &&
+            incoming().student_id == existing().student_id &&
+            incoming().provider_id == existing().provider_id &&
+            incoming().created_at == existing().created_at &&
+            (
+          (
+            isAdmin() &&
+            incoming().updated_at == request.time &&
+            incoming().agreed_price == existing().agreed_price &&
+            incoming().get('agreed_currency', '') == existing().get('agreed_currency', '') &&
+            incoming().agreed_sessions_count == existing().agreed_sessions_count &&
+            incoming().agreement_status == existing().agreement_status &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'student_hidden', 'provider_hidden', 'updated_at'
+            ])
+          ) ||
+          (
+            isUserActiveOnly() &&
+            (existing().student_id == request.auth.uid || existing().provider_id == request.auth.uid) &&
+            (!('last_message_sender_id' in incoming().diff(existing()).affectedKeys()) || incoming().last_message_sender_id == request.auth.uid) &&
+            (!('last_message_at' in incoming().diff(existing()).affectedKeys()) || incoming().last_message_at == request.time) &&
+            (!('student_last_read_at' in incoming().diff(existing()).affectedKeys()) || (existing().student_id == request.auth.uid && incoming().student_last_read_at == request.time)) &&
+            (!('provider_last_read_at' in incoming().diff(existing()).affectedKeys()) || (existing().provider_id == request.auth.uid && incoming().provider_last_read_at == request.time)) &&
+            (
+              (
+                incoming().updated_at == request.time && (
+                  (
+                    incoming().diff(existing()).affectedKeys().hasOnly([
+                      'last_message', 'last_message_sender_id', 'last_message_at',
+                      'student_hidden', 'provider_hidden',
+                      'student_last_read_at', 'provider_last_read_at', 'updated_at'
+                    ]) &&
+                    (!('student_hidden' in incoming().diff(existing()).affectedKeys()) || incoming().student_hidden == false) &&
+                    (!('provider_hidden' in incoming().diff(existing()).affectedKeys()) || incoming().provider_hidden == false)
+                  ) ||
+                  (
+                    existing().provider_id == request.auth.uid &&
+                    existing().agreement_status != 'enrolled' &&
+                    incoming().agreement_status in ['negotiating', 'agreed'] &&
+                    incoming().diff(existing()).affectedKeys().hasOnly([
+                      'agreement_status', 'agreed_price', 'agreed_currency', 'agreed_sessions_count',
+                      'last_message', 'last_message_sender_id', 'last_message_at',
+                      'provider_last_read_at', 'updated_at'
+                    ])
+                  ) ||
+                  (
+                    existing().student_id == request.auth.uid &&
+                    existing().agreement_status != 'enrolled' &&
+                    incoming().agreed_price == existing().agreed_price &&
+                    incoming().get('agreed_currency', '') == existing().get('agreed_currency', '') &&
+                    incoming().agreed_sessions_count == existing().agreed_sessions_count &&
+                    (
+                      (existing().agreement_status == 'negotiating' && incoming().agreement_status == 'agreed') ||
+                      incoming().agreement_status == 'enrolled'
+                    ) &&
+                    incoming().diff(existing()).affectedKeys().hasOnly([
+                      'agreement_status', 'last_message',
+                      'last_message_sender_id', 'last_message_at',
+                      'student_last_read_at', 'updated_at'
+                    ])
+                  ) ||
+                  (
+                    existing().student_id == request.auth.uid &&
+                    incoming().diff(existing()).affectedKeys().hasOnly([
+                      'student_hidden', 'student_cleared_at', 'student_last_read_at', 'updated_at'
+                    ]) &&
+                    (!('student_cleared_at' in incoming().diff(existing()).affectedKeys()) || incoming().student_cleared_at == request.time)
+                  ) ||
+                  (
+                    existing().provider_id == request.auth.uid &&
+                    incoming().diff(existing()).affectedKeys().hasOnly([
+                      'provider_hidden', 'provider_cleared_at', 'provider_last_read_at', 'updated_at'
+                    ]) &&
+                    (!('provider_cleared_at' in incoming().diff(existing()).affectedKeys()) || incoming().provider_cleared_at == request.time)
+                  )
+                )
+              ) ||
+              (
+                incoming().updated_at == existing().updated_at && (
+                  (
+                    existing().student_id == request.auth.uid &&
+                    incoming().diff(existing()).affectedKeys().hasOnly(['student_last_read_at'])
+                  ) ||
+                  (
+                    existing().provider_id == request.auth.uid &&
+                    incoming().diff(existing()).affectedKeys().hasOnly(['provider_last_read_at'])
+                  )
+                )
+              )
+            )
+          )
+            )
+          )
+        );
+      allow delete: if isVerifiedUser() && (
+        isAdmin() ||
+        (existing().student_id == request.auth.uid && existing().get('provider_hidden', false) == true) ||
+        (existing().provider_id == request.auth.uid && existing().get('student_hidden', false) == true)
+      );
+
+      match /messages/{messageId} {
+        allow read: if isVerifiedUser() && (
+          isChatParticipant(get(/databases/$(database)/documents/chats/$(chatId)).data) ||
+          isAdmin()
+        );
+        allow create, update: if isVerifiedUser() &&
+          isUserActiveOnly() &&
+          isValidMessage(incoming()) &&
+          isChatParticipant(get(/databases/$(database)/documents/chats/$(chatId)).data) &&
+          (
+            (
+              resource == null &&
+              isValidId(chatId) &&
+              isValidId(messageId) &&
+              incoming().sender_id == request.auth.uid &&
+              (!('is_read' in incoming()) || incoming().is_read == false) &&
+              !('read_at' in incoming()) &&
+              incoming().created_at == request.time
+            ) ||
+            (
+              resource != null &&
+              incoming().sender_id == existing().sender_id &&
+              incoming().sender_name == existing().sender_name &&
+              incoming().message_type == existing().message_type &&
+              incoming().created_at == existing().created_at && (
+                (
+                  existing().sender_id == request.auth.uid &&
+                  incoming().updated_at == request.time &&
+                  incoming().diff(existing()).affectedKeys().hasOnly(['content', 'updated_at'])
+                ) ||
+                (
+                  existing().sender_id != request.auth.uid &&
+                  incoming().diff(existing()).affectedKeys().hasOnly(['is_read', 'read_at']) &&
+                  incoming().is_read == true &&
+                  incoming().read_at == request.time
+                )
+              )
+            )
+          );
+        allow delete: if isVerifiedUser() && (
+            isAdmin() ||
+            existing().sender_id == request.auth.uid ||
+            (
+              isChatParticipant(get(/databases/$(database)/documents/chats/$(chatId)).data) &&
+              !existsAfter(/databases/$(database)/documents/chats/$(chatId))
+            )
+          );
+      }
+    }
+
+    // Classes & Enrollments + Protected Encrypted Meeting Vault + Academy Role Scopes
+    match /classes_enrollments/{enrollmentId} {
+      allow get: if isVerifiedUser() && (
+        existing().student_id == request.auth.uid ||
+        existing().provider_id == request.auth.uid ||
+        ('assigned_teacher_uid' in existing() && existing().assigned_teacher_uid == request.auth.uid) ||
+        ('substitute_teacher_uid' in existing() && existing().substitute_teacher_uid == request.auth.uid) ||
+        isLinkedParentOf(existing().student_id) ||
+        isAdmin()
+      );
+      allow list: if isVerifiedUser() && (
+        resource.data.student_id == request.auth.uid ||
+        resource.data.provider_id == request.auth.uid ||
+        ('assigned_teacher_uid' in resource.data && resource.data.assigned_teacher_uid == request.auth.uid) ||
+        ('substitute_teacher_uid' in resource.data && resource.data.substitute_teacher_uid == request.auth.uid) ||
+        ('linked_parent_ids' in resource.data && request.auth.uid in resource.data.linked_parent_ids) ||
+        isAdmin()
+      );
+      allow create, update: if isVerifiedUser() &&
+        isValidEnrollment(incoming()) &&
+        incoming().updated_at == request.time &&
+        (
+          (
+            resource == null &&
+            isValidId(enrollmentId) &&
+            isUserActiveOnly() &&
+            incoming().attendance_status == 'scheduled' &&
+            incoming().has_meeting_link == false &&
+            incoming().get('sessions_consumed', 0) == 0 &&
+            incoming().get('is_deleted', false) == false &&
+            !incoming().keys().hasAny([
+              'last_attended_at', 'deleted_at', 'deleted_by', 'delete_reason',
+              'student_hidden', 'provider_hidden'
+            ]) &&
+            incoming().created_at == request.time &&
+            (
+              (
+                incoming().student_id == request.auth.uid &&
+                incoming().payment_status == 'pending_approval' &&
+                !incoming().keys().hasAny([
+                  'assigned_teacher_id', 'assigned_teacher_uid', 'assigned_teacher_name',
+                  'trial_converted_at', 'weekly_schedule', 'scheduled_sessions',
+                  'renewal_requested_at', 'renewal_requested_by_uid',
+                  'renewal_requested_by_name', 'renewal_request_note', 'renewal_request_status'
+                ]) &&
+                (
+                  (
+                    exists(/databases/$(database)/documents/listings/$(incoming().listing_id)) &&
+                    isValidActiveOfferListing(get(/databases/$(database)/documents/listings/$(incoming().listing_id)).data, incoming().provider_id)
+                  ) ||
+                  (
+                    incoming().get('enrollment_type', 'package') == 'trial' &&
+                    incoming().listing_id == 'group_invite_trial' &&
+                    exists(/databases/$(database)/documents/users/$(incoming().provider_id))
+                  )
+                )
+              ) ||
+              (
+                incoming().provider_id == request.auth.uid &&
+                incoming().student_id != request.auth.uid &&
+                incoming().payment_status in ['pending_approval', 'approved'] &&
+                exists(/databases/$(database)/documents/users/$(incoming().student_id)) &&
+                (!('assigned_teacher_uid' in incoming()) || exists(/databases/$(database)/documents/users/$(incoming().assigned_teacher_uid))) &&
+                (
+                  incoming().listing_id == 'academy_direct' ||
+                  exists(/databases/$(database)/documents/listings/$(incoming().listing_id))
+                )
+              )
+            )
+          ) ||
+          (
+            resource != null &&
+            incoming().listing_id == existing().listing_id &&
+            incoming().student_id == existing().student_id &&
+            incoming().provider_id == existing().provider_id &&
+            incoming().created_at == existing().created_at &&
+            (
+              isAdmin() ||
+          (
+            isUserActiveOnly() &&
+            (!('link_uploaded_at' in incoming().diff(existing()).affectedKeys()) || incoming().link_uploaded_at == request.time) &&
+            (!('link_uploaded_by_uid' in incoming().diff(existing()).affectedKeys()) || incoming().link_uploaded_by_uid == request.auth.uid) &&
+            (!('trial_assessed_at' in incoming().diff(existing()).affectedKeys()) || incoming().trial_assessed_at == request.time) &&
+            (!('trial_assessed_by_uid' in incoming().diff(existing()).affectedKeys()) || incoming().trial_assessed_by_uid == request.auth.uid) && (
+              (
+                existing().student_id == request.auth.uid &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['student_hidden', 'updated_at'])
+              ) ||
+              (
+                existing().provider_id == request.auth.uid &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['provider_hidden', 'updated_at'])
+              ) ||
+              (
+                (existing().student_id == request.auth.uid || isLinkedParentOf(existing().student_id)) && (
+                  incoming().diff(existing()).affectedKeys().hasOnly(['linked_parent_ids', 'updated_at']) ||
+                  (
+                    existing().get('is_deleted', false) == false &&
+                    existing().attendance_status != 'completed' &&
+                    incoming().diff(existing()).affectedKeys().hasOnly([
+                      'renewal_requested_at', 'renewal_requested_by_uid',
+                      'renewal_requested_by_name', 'renewal_request_note',
+                      'renewal_request_status', 'updated_at'
+                    ]) &&
+                    incoming().renewal_requested_by_uid == request.auth.uid &&
+                    incoming().renewal_requested_at == request.time &&
+                    incoming().renewal_request_status == 'pending'
+                  )
+                )
+              ) ||
+              (
+                existing().get('is_deleted', false) == false && (
+                  (
+                    existing().student_id == request.auth.uid &&
+                    existing().payment_status == 'pending_approval' &&
+                    incoming().diff(existing()).affectedKeys().hasOnly(['payment_receipt_url', 'updated_at'])
+                  ) ||
+                  (
+                    existing().student_id == request.auth.uid &&
+                    incoming().diff(existing()).affectedKeys().hasOnly([
+                      'alerts_enabled', 'reminder_minutes_before', 'updated_at'
+                    ])
+                  ) ||
+                  (
+                    existing().provider_id == request.auth.uid &&
+                    (existing().attendance_status != 'completed' || (existing().get('enrollment_type', '') == 'trial' && incoming().enrollment_type == 'package' && incoming().trial_status == 'converted')) &&
+                    (!('assigned_teacher_uid' in incoming()) || exists(/databases/$(database)/documents/users/$(incoming().assigned_teacher_uid))) &&
+                    (!('substitute_teacher_uid' in incoming()) || exists(/databases/$(database)/documents/users/$(incoming().substitute_teacher_uid))) &&
+                    (!('trial_converted_at' in incoming().diff(existing()).affectedKeys()) || (
+                      existing().get('enrollment_type', '') == 'trial' &&
+                      incoming().enrollment_type == 'package' &&
+                      incoming().trial_status == 'converted' &&
+                      incoming().trial_converted_at == request.time
+                    )) &&
+                    incoming().diff(existing()).affectedKeys().hasOnly([
+                      'payment_status', 'attendance_status', 'has_meeting_link',
+                      'link_status', 'link_uploaded_at', 'link_uploaded_by_uid',
+                      'scheduled_time',
+                      'duration_minutes', 'package_total_sessions', 'sessions_consumed', 'last_attended_at',
+                      'weekly_schedule', 'scheduled_sessions', 'renewal_request_status',
+                      'alerts_enabled', 'reminder_minutes_before',
+                      'assigned_teacher_id', 'assigned_teacher_uid', 'assigned_teacher_name',
+                      'substitute_teacher_id', 'substitute_teacher_uid', 'substitute_teacher_name',
+                      'substitute_session_id', 'substitute_session_date',
+                      'enrollment_type', 'trial_status',
+                      'trial_recommended_level', 'trial_suggested_package', 'trial_followup_status',
+                      'trial_assessment_notes', 'trial_assessed_at', 'trial_assessed_by_uid',
+                      'trial_converted_at', 'updated_at'
+                    ])
+                  ) ||
+                  (
+                    'assigned_teacher_uid' in existing() &&
+                    existing().assigned_teacher_uid == request.auth.uid &&
+                    isAssignedTeacherActive(existing()) &&
+                    existing().payment_status == 'approved' &&
+                    existing().attendance_status != 'completed' &&
+                    incoming().diff(existing()).affectedKeys().hasOnly([
+                      'attendance_status', 'sessions_consumed', 'last_attended_at',
+                      'scheduled_time', 'scheduled_sessions',
+                      'has_meeting_link', 'link_status', 'link_uploaded_at', 'link_uploaded_by_uid',
+                      'trial_status', 'trial_recommended_level', 'trial_suggested_package',
+                      'trial_followup_status', 'trial_assessment_notes', 'trial_assessed_at', 'trial_assessed_by_uid',
+                      'updated_at'
+                    ]) &&
+                    (!('trial_status' in incoming().diff(existing()).affectedKeys()) || incoming().trial_status in ['scheduled', 'completed'])
+                  ) ||
+                  (
+                    'substitute_teacher_uid' in existing() &&
+                    existing().substitute_teacher_uid == request.auth.uid &&
+                    isSubstituteTeacherActive(existing()) &&
+                    existing().payment_status == 'approved' &&
+                    existing().attendance_status != 'completed' &&
+                    incoming().diff(existing()).affectedKeys().hasOnly([
+                      'has_meeting_link', 'link_status', 'link_uploaded_at', 'link_uploaded_by_uid',
+                      'attendance_status', 'sessions_consumed', 'last_attended_at',
+                      'scheduled_sessions', 'updated_at'
+                    ]) &&
+                    (
+                      !('sessions_consumed' in incoming().diff(existing()).affectedKeys()) || (
+                        incoming().sessions_consumed >= existing().get('sessions_consumed', 0) &&
+                        incoming().sessions_consumed <= existing().get('sessions_consumed', 0) + 1
+                      )
+                    )
+                  )
+                )
+              )
+            )
+          )
+            )
+          )
+        );
+      allow delete: if false;
+
+      match /vault/{docId} {
+        allow get: if docId == 'meeting' && isVerifiedUser() && (
+          canReadEnrVault(get(/databases/$(database)/documents/classes_enrollments/$(enrollmentId)).data) ||
+          isAdmin()
+        );
+        allow create, update: if docId == 'meeting' &&
+          isVerifiedUser() &&
+          isUserActiveOnly() &&
+          isValidVault(incoming()) &&
+          incoming().updated_at == request.time &&
+          canWriteEnrVault(get(/databases/$(database)/documents/classes_enrollments/$(enrollmentId)).data);
+        allow list, delete: if false;
+      }
+
+      match /lesson_logs/{logId} {
+        allow read: if isVerifiedUser() && (
+          ('linked_parent_ids' in existing() && request.auth.uid in existing().linked_parent_ids) ||
+          canReadEnrLessonLog(get(/databases/$(database)/documents/classes_enrollments/$(enrollmentId)).data) ||
+          isAdmin()
+        );
+        allow create, update: if isVerifiedUser() &&
+          isUserActiveOnly() &&
+          isValidLessonLog(incoming()) &&
+          incoming().updated_at == request.time &&
+          (
+            (
+              resource == null &&
+              isValidId(enrollmentId) &&
+              isValidId(logId) &&
+              incoming().created_at == request.time &&
+              canCreateEnrLessonLog(enrollmentId, get(/databases/$(database)/documents/classes_enrollments/$(enrollmentId)).data)
+            ) ||
+            (
+              resource != null &&
+              incoming().enrollment_id == existing().enrollment_id &&
+              incoming().listing_id == existing().listing_id &&
+              incoming().provider_id == existing().provider_id &&
+              incoming().student_id == existing().student_id &&
+              incoming().source == existing().source &&
+              incoming().created_at == existing().created_at &&
+              canUpdateEnrLessonLog(get(/databases/$(database)/documents/classes_enrollments/$(enrollmentId)).data)
+            )
+          );
+        allow delete: if false;
+      }
+
+      match /teacher_dossier/{docId} {
+        allow get: if isVerifiedUser() && (
+          canReadEnrDossier(docId, get(/databases/$(database)/documents/classes_enrollments/$(enrollmentId)).data) ||
+          isAdmin()
+        );
+        allow list: if isVerifiedUser() && (
+          resource.data.provider_id == request.auth.uid ||
+          ('assigned_teacher_uid' in resource.data && resource.data.assigned_teacher_uid == request.auth.uid) ||
+          isAdmin()
+        );
+        allow create, update: if isVerifiedUser() &&
+          isUserActiveOnly() &&
+          incoming().enrollment_id == enrollmentId &&
+          incoming().updated_at == request.time &&
+          canWriteEnrDossier(docId, get(/databases/$(database)/documents/classes_enrollments/$(enrollmentId)).data);
+        allow delete: if false;
+      }
+    }
+
+    // Unified Multi-Student Course Groups (Provider-managed + Assigned Teacher + Single-Session Substitute Isolation)
+    match /course_groups/{groupId} {
+      allow read: if isVerifiedUser() && (
+        isGroupStaffUid(existing()) ||
+        request.auth.uid in existing().member_ids ||
+        isAdmin()
+      );
+      allow create, update: if isVerifiedUser() &&
+        isValidCourseGroup(incoming()) &&
+        incoming().updated_at == request.time &&
+        (
+          (
+            resource == null &&
+            isValidId(groupId) &&
+            (isAdmin() || (isUserActiveOnly() && incoming().provider_id == request.auth.uid)) &&
+            (!('assigned_teacher_uid' in incoming()) || exists(/databases/$(database)/documents/users/$(incoming().assigned_teacher_uid))) &&
+            (!('substitute_teacher_uid' in incoming()) || exists(/databases/$(database)/documents/users/$(incoming().substitute_teacher_uid))) &&
+            incoming().get('has_meeting_link', false) == false &&
+            incoming().get('link_status', 'pending_link') == 'pending_link' &&
+            incoming().get('is_deleted', false) == false &&
+            !incoming().keys().hasAny([
+              'link_uploaded_at', 'link_uploaded_by_uid', 'deleted_at', 'deleted_by', 'delete_reason'
+            ]) &&
+            incoming().created_at == request.time
+          ) ||
+          (
+            resource != null &&
+            incoming().provider_id == existing().provider_id &&
+            incoming().created_at == existing().created_at &&
+            (
+              isAdmin() ||
+          (
+            isUserActiveOnly() &&
+            existing().get('is_deleted', false) == false &&
+            (!('link_uploaded_at' in incoming().diff(existing()).affectedKeys()) || incoming().link_uploaded_at == request.time) &&
+            (!('link_uploaded_by_uid' in incoming().diff(existing()).affectedKeys()) || incoming().link_uploaded_by_uid == request.auth.uid) && (
+              (
+                existing().provider_id == request.auth.uid &&
+                (!('assigned_teacher_uid' in incoming()) || exists(/databases/$(database)/documents/users/$(incoming().assigned_teacher_uid))) &&
+                (!('substitute_teacher_uid' in incoming()) || exists(/databases/$(database)/documents/users/$(incoming().substitute_teacher_uid))) &&
+                (
+                  incoming().diff(existing()).affectedKeys().hasOnly([
+                    'listing_id', 'listing_title', 'title',
+                    'assigned_teacher_id', 'assigned_teacher_uid', 'assigned_teacher_name',
+                    'substitute_teacher_id', 'substitute_teacher_uid', 'substitute_teacher_name', 'substitute_session_date',
+                    'member_ids', 'member_names',
+                    'working_days', 'working_hours', 'next_session_at', 'next_session_utc_iso', 'duration_minutes',
+                    'has_meeting_link', 'link_status', 'link_uploaded_at', 'link_uploaded_by_uid',
+                    'alerts_enabled', 'reminder_minutes_before', 'notes', 'isChatMuted', 'showLeaderboard',
+                    'inviteCode', 'isInviteActive', 'inviteUsesCount', 'updated_at'
+                  ]) ||
+                  (
+                    incoming().diff(existing()).affectedKeys().hasOnly([
+                      'is_deleted', 'deleted_at', 'deleted_by', 'delete_reason', 'updated_at'
+                    ]) &&
+                    incoming().is_deleted == true &&
+                    incoming().deleted_by == request.auth.uid &&
+                    incoming().deleted_at == request.time
+                  )
+                )
+              ) ||
+              (
+                (
+                  (existing().get('assigned_teacher_uid', '') == request.auth.uid && isAssignedTeacherActive(existing())) ||
+                  (existing().get('substitute_teacher_uid', '') == request.auth.uid && isSubstituteTeacherActive(existing()))
+                ) &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'has_meeting_link', 'link_status', 'link_uploaded_at', 'link_uploaded_by_uid', 'updated_at'
+                ]) &&
+                incoming().has_meeting_link == true &&
+                incoming().link_status == 'link_uploaded'
+              ) ||
+              (
+                existing().get('assigned_teacher_uid', '') == request.auth.uid &&
+                isAssignedTeacherActive(existing()) &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'isChatMuted', 'showLeaderboard', 'inviteCode', 'isInviteActive', 'updated_at'
+                ])
+              ) ||
+              (
+                existing().get('isInviteActive', true) == true &&
+                'inviteCode' in existing() &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['inviteUsesCount', 'updated_at']) &&
+                incoming().inviteUsesCount == existing().get('inviteUsesCount', 0) + 1
+              )
+            )
+          )
+            )
+          )
+        );
+      allow delete: if false;
+
+      match /vault/{docId} {
+        allow get: if docId == 'meeting' && isVerifiedUser() && (
+          canReadGroupVault(get(/databases/$(database)/documents/course_groups/$(groupId)).data) ||
+          isAdmin()
+        );
+        allow create, update: if docId == 'meeting' &&
+          isVerifiedUser() &&
+          isUserActiveOnly() &&
+          isValidVault(incoming()) &&
+          incoming().updated_at == request.time &&
+          canWriteGroupVault(get(/databases/$(database)/documents/course_groups/$(groupId)).data);
+        allow list, delete: if false;
+      }
+
+      match /attendance_logs/{logId} {
+        allow read: if isVerifiedUser() && (
+          canReadGroupAttendance(get(/databases/$(database)/documents/course_groups/$(groupId)).data) ||
+          isAdmin()
+        );
+        allow create: if isValidId(groupId) &&
+          isValidId(logId) &&
+          isVerifiedUser() &&
+          isUserActiveOnly() &&
+          isValidCourseGroupAttendanceLog(incoming()) &&
+          incoming().group_id == groupId &&
+          incoming().student_id == request.auth.uid &&
+          canCreateGroupAttendance(get(/databases/$(database)/documents/course_groups/$(groupId)).data) &&
+          incoming().joined_at == request.time &&
+          incoming().created_at == request.time &&
+          incoming().updated_at == request.time;
+        allow update, delete: if false;
+      }
+
+      match /messages/{messageId} {
+        allow read: if isVerifiedUser() && (
+          canReadCourseGroupChat(get(/databases/$(database)/documents/course_groups/$(groupId)).data) ||
+          isAdmin()
+        );
+        allow create: if isValidId(groupId) &&
+          isValidId(messageId) &&
+          isVerifiedUser() &&
+          isUserActiveOnly() &&
+          isValidCourseGroupMessage(incoming(), groupId, messageId) &&
+          incoming().senderId == request.auth.uid &&
+          incoming().isPinned == false &&
+          incoming().createdAt == request.time &&
+          canCreateCourseGroupChatMessage(get(/databases/$(database)/documents/course_groups/$(groupId)).data);
+        allow update: if isVerifiedUser() &&
+          isUserActiveOnly() &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['isPinned']) &&
+          incoming().isPinned is bool &&
+          (
+            canManageCourseGroupChat(get(/databases/$(database)/documents/course_groups/$(groupId)).data) ||
+            isAdmin()
+          );
+        allow delete: if isVerifiedUser() &&
+          isUserActiveOnly() &&
+          (
+            canManageCourseGroupChat(get(/databases/$(database)/documents/course_groups/$(groupId)).data) ||
+            isAdmin()
+          );
+      }
+
+      match /point_events/{eventId} {
+        allow read: if isVerifiedUser() && (
+          canReadGroupPointEvents(get(/databases/$(database)/documents/course_groups/$(groupId)).data) ||
+          isAdmin()
+        );
+        allow create: if isValidId(eventId) &&
+          isVerifiedUser() &&
+          isUserActiveOnly() &&
+          isValidGroupPointEvent(incoming(), groupId, eventId) &&
+          canWriteGroupPointEvent(get(/databases/$(database)/documents/course_groups/$(groupId)).data);
+        allow update: if false;
+        allow delete: if isVerifiedUser() &&
+          isUserActiveOnly() && (
+            isGroupStaffUid(get(/databases/$(database)/documents/course_groups/$(groupId)).data) ||
+            isAdmin()
+          );
+      }
+    }
+
+    // Smart Group Invite Previews (exact-match lookup only, listing blocked, zero student PII)
+    match /group_invites/{code} {
+      allow get: if isVerifiedUser() && isValidGroupInviteCode(code);
+      allow list: if false;
+      allow create: if isValidNewGroupInviteCode(code) &&
+        isVerifiedUser() &&
+        isUserActiveOnly() &&
+        isValidGroupInvite(incoming()) &&
+        incoming().code == code &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/course_groups/$(incoming().groupId)) &&
+        canCreateGroupInviteDoc(get(/databases/$(database)/documents/course_groups/$(incoming().groupId)).data);
+      allow update: if isVerifiedUser() &&
+        isValidGroupInvite(incoming()) &&
+        incoming().code == existing().code &&
+        incoming().groupId == existing().groupId &&
+        incoming().providerId == existing().providerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            isUserActiveOnly() && (
+              existing().providerId == request.auth.uid || (
+                existing().get('teacherUid', '') == request.auth.uid &&
+                incoming().get('teacherUid', '') == existing().get('teacherUid', '')
+              ) || (
+                existing().isActive == true &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['usesCount', 'updatedAt']) &&
+                incoming().usesCount == existing().usesCount + 1
+              )
+            )
+          )
+        );
+      allow delete: if isVerifiedUser() && (
+          existing().providerId == request.auth.uid ||
+          existing().get('teacherUid', '') == request.auth.uid ||
+          isAdmin()
+        );
+    }
+
+    // Student Administrative Support Tickets (Direct Student <-> Academy Admin channel)
+    match /support_tickets/{ticketId} {
+      allow read: if isVerifiedUser() && (
+        existing().studentId == request.auth.uid ||
+        existing().academyId == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if isValidId(ticketId) &&
+        isVerifiedUser() &&
+        isUserActiveOnly() &&
+        isValidSupportTicket(incoming()) &&
+        incoming().id == ticketId &&
+        incoming().studentId == request.auth.uid &&
+        incoming().status == 'open' &&
+        !incoming().keys().hasAny(['adminReply', 'repliedByUid', 'repliedAt', 'resolvedAt']) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/users/$(incoming().academyId));
+      allow update: if isVerifiedUser() &&
+        incoming().status in ['open', 'resolved'] &&
+        (!('adminReply' in incoming()) || (incoming().adminReply is string && incoming().adminReply.size() <= 2000)) &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isUserActiveOnly() &&
+            existing().academyId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'adminReply', 'repliedByUid', 'repliedAt', 'resolvedAt', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isAdmin();
+    }
+
+    // Per-Teacher Longitudinal Student Evaluations (Strict Teacher, Substitute Single-Session & Academy Isolation)
+    match /student_evaluations/{evaluationId} {
+      allow get: if isVerifiedUser() && (
+        existing().teacher_uid == request.auth.uid ||
+        ('original_teacher_uid' in existing() && existing().original_teacher_uid == request.auth.uid) ||
+        existing().academy_id == request.auth.uid ||
+        existing().provider_id == request.auth.uid ||
+        existing().student_id == request.auth.uid ||
+        isLinkedParentOf(existing().student_id) ||
+        isAdmin()
+      );
+      allow list: if isVerifiedUser() && (
+        resource.data.teacher_uid == request.auth.uid ||
+        ('original_teacher_uid' in resource.data && resource.data.original_teacher_uid == request.auth.uid) ||
+        resource.data.academy_id == request.auth.uid ||
+        resource.data.provider_id == request.auth.uid ||
+        resource.data.student_id == request.auth.uid ||
+        isAdmin()
+      );
+      allow create, update: if isVerifiedUser() &&
+        isUserActiveOnly() &&
+        isValidStudentEvaluation(incoming()) &&
+        incoming().updated_at == request.time &&
+        (
+          (
+            resource == null &&
+            isValidId(evaluationId) &&
+            incoming().teacher_uid == request.auth.uid &&
+            incoming().created_at == request.time &&
+            canWriteGroupEvalCreate(get(/databases/$(database)/documents/course_groups/$(incoming().group_id)).data)
+          ) ||
+          (
+            resource != null &&
+            incoming().academy_id == existing().academy_id &&
+            incoming().provider_id == existing().provider_id &&
+            incoming().group_id == existing().group_id &&
+            incoming().teacher_uid == existing().teacher_uid &&
+            incoming().student_id == existing().student_id &&
+            incoming().created_at == existing().created_at &&
+            (
+              existing().academy_id == request.auth.uid ||
+              existing().provider_id == request.auth.uid ||
+              (
+                existing().teacher_uid == request.auth.uid && (
+                  existing().get('is_substitute', false) == false ||
+                  isSubstituteGroupEvalUpdateValid(get(/databases/$(database)/documents/course_groups/$(existing().group_id)).data)
+                )
+              )
+            ) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'session_date', 'attendance_status', 'performance_rating',
+              'numeric_score', 'notes', 'homework_completed', 'teacher_name', 'student_name', 'group_title', 'joined_at', 'updated_at'
+            ])
+          )
+        );
+      allow delete: if isAdmin();
+    }
+
+    // Academy-Only Silent Post-Session Quality Feedback (Strictly Hidden from Teachers & Other Students)
+    match /session_quality_feedback/{feedbackId} {
+      allow read: if isVerifiedUser() && (
+        (existing().academy_id == request.auth.uid && isAcademyAccount()) ||
+        existing().student_id == request.auth.uid ||
+        isAdmin()
+      );
+      allow create, update: if isVerifiedUser() &&
+        isUserActiveOnly() &&
+        isValidSessionQualityFeedback(incoming()) &&
+        incoming().updated_at == request.time &&
+        (
+          (
+            resource == null &&
+            isValidId(feedbackId) &&
+            incoming().student_id == request.auth.uid &&
+            incoming().created_at == request.time &&
+            (
+              (
+                incoming().source_type == 'enrollment' &&
+                canCreateEnrQualityFeedback(get(/databases/$(database)/documents/classes_enrollments/$(incoming().source_id)).data)
+              ) ||
+              (
+                incoming().source_type == 'course_group' &&
+                canCreateGroupQualityFeedback(get(/databases/$(database)/documents/course_groups/$(incoming().source_id)).data)
+              )
+            )
+          ) ||
+          (
+            resource != null &&
+            existing().student_id == request.auth.uid &&
+            incoming().student_id == existing().student_id &&
+            incoming().academy_id == existing().academy_id &&
+            incoming().provider_id == existing().provider_id &&
+            incoming().source_type == existing().source_type &&
+            incoming().source_id == existing().source_id &&
+            incoming().session_date == existing().session_date &&
+            incoming().created_at == existing().created_at &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['rating', 'comment', 'updated_at'])
+          )
+        );
+      allow delete: if isAdmin();
+    }
+
+    // Real-time Notifications & Alerts
+    match /notifications/{notificationId} {
+      allow read: if isVerifiedUser() && (
+        existing().recipient_id == request.auth.uid ||
+        existing().sender_id == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if isValidId(notificationId) &&
+        isVerifiedUser() &&
+        isUserActiveOnly() &&
+        isValidNotification(incoming()) &&
+        incoming().sender_id == request.auth.uid &&
+        incoming().is_read == false &&
+        (!('is_dismissed' in incoming()) || incoming().is_dismissed == false) &&
+        !('read_at' in incoming()) &&
+        !('dismissed_at' in incoming()) &&
+        incoming().created_at == request.time &&
+        canCreateNotificationDoc(incoming());
+      allow update: if isVerifiedUser() &&
+        isValidNotification(incoming()) &&
+        incoming().recipient_id == existing().recipient_id &&
+        incoming().sender_id == existing().sender_id &&
+        incoming().created_at == existing().created_at &&
+        (
+          isAdmin() ||
+          (
+            isUserActiveOnly() &&
+            existing().recipient_id == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'is_read', 'read_at', 'is_dismissed', 'dismissed_at'
+            ]) &&
+            (incoming().is_read == true || incoming().is_read == existing().is_read) &&
+            (!('is_dismissed' in incoming()) || incoming().is_dismissed == true) &&
+            (!('read_at' in incoming().diff(existing()).affectedKeys()) || incoming().read_at == request.time) &&
+            (!('dismissed_at' in incoming().diff(existing()).affectedKeys()) || incoming().dismissed_at == request.time)
+          )
+        );
+      allow delete: if isVerifiedUser() && (
+        existing().recipient_id == request.auth.uid ||
+        isAdmin()
+      );
+    }
+
+    // Verified Multi-Metric Reviews
+    match /reviews/{reviewId} {
+      allow read: if resource.data.rating_teaching in [1, 2, 3, 4, 5] || (
+        isVerifiedUser() && (
+          resource.data.student_id == request.auth.uid ||
+          resource.data.provider_id == request.auth.uid ||
+          isAdmin()
+        )
+      );
+      allow create, update: if isVerifiedUser() &&
+        isUserActiveOnly() &&
+        isValidReview(incoming()) &&
+        (
+          (
+            resource == null &&
+            isValidId(reviewId) &&
+            incoming().student_id == request.auth.uid &&
+            incoming().created_at == request.time &&
+            canCreateVerifiedReview(get(/databases/$(database)/documents/classes_enrollments/$(incoming().enrollment_id)).data)
+          ) ||
+          (
+            resource != null &&
+            incoming().provider_id == existing().provider_id &&
+            incoming().student_id == existing().student_id &&
+            incoming().enrollment_id == existing().enrollment_id &&
+            incoming().listing_id == existing().listing_id &&
+            incoming().created_at == existing().created_at &&
+            incoming().updated_at == request.time &&
+            existing().student_id == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'rating_teaching', 'rating_punctuality', 'rating_material', 'comment', 'student_name', 'updated_at'
+            ])
+          )
+        );
+      allow delete: if isVerifiedUser() &&
+        (existing().student_id == request.auth.uid || isAdmin());
+    }
+
+    // User-Created Protected Meeting Rooms (Individual or Group)
+    match /meeting_rooms/{roomId} {
+      allow read: if isVerifiedUser() && (
+        existing().sender_id == request.auth.uid ||
+        request.auth.uid in existing().recipient_ids ||
+        isAdmin()
+      );
+      allow create, update: if isVerifiedUser() &&
+        isValidMeetingRoom(incoming()) &&
+        incoming().updated_at == request.time &&
+        (
+          (
+            resource == null &&
+            isValidId(roomId) &&
+            isUserActiveOnly() &&
+            incoming().sender_id == request.auth.uid &&
+            incoming().has_link == true &&
+            incoming().get('is_deleted', false) == false &&
+            !incoming().keys().hasAny(['deleted_at', 'deleted_by', 'delete_reason']) &&
+            incoming().created_at == request.time &&
+            existsAfter(/databases/$(database)/documents/meeting_rooms/$(roomId)/vault/link)
+          ) ||
+          (
+            resource != null &&
+            incoming().sender_id == existing().sender_id &&
+            incoming().created_at == existing().created_at &&
+            (
+              isAdmin() ||
+              (
+                isUserActiveOnly() &&
+                existing().sender_id == request.auth.uid &&
+                existing().get('is_deleted', false) == false &&
+                (
+                  incoming().diff(existing()).affectedKeys().hasOnly([
+                    'title', 'target_type', 'recipient_ids', 'recipient_names',
+                    'group_id', 'group_title', 'scheduled_at', 'duration_minutes',
+                    'alerts_enabled', 'reminder_minutes_before', 'notes', 'has_link', 'updated_at'
+                  ]) ||
+                  (
+                    incoming().diff(existing()).affectedKeys().hasOnly([
+                      'is_deleted', 'deleted_at', 'deleted_by', 'delete_reason', 'updated_at'
+                    ]) &&
+                    incoming().is_deleted == true &&
+                    incoming().deleted_by == request.auth.uid &&
+                    incoming().deleted_at == request.time
+                  )
+                )
+              )
+            )
+          )
+        );
+      allow delete: if false;
+
+      match /vault/{docId} {
+        allow get: if docId == 'link' && isVerifiedUser() &&
+          canReadMeetingRoomVault(get(/databases/$(database)/documents/meeting_rooms/$(roomId)).data);
+        allow create: if isValidId(roomId) &&
+          docId == 'link' &&
+          isVerifiedUser() &&
+          isValidMeetingRoomVault(incoming()) &&
+          incoming().sender_id == request.auth.uid &&
+          incoming().updated_at == request.time &&
+          existsAfter(/databases/$(database)/documents/meeting_rooms/$(roomId)) &&
+          getAfter(/databases/$(database)/documents/meeting_rooms/$(roomId)).data.sender_id == request.auth.uid;
+        allow update: if docId == 'link' &&
+          isVerifiedUser() &&
+          isValidMeetingRoomVault(incoming()) &&
+          incoming().sender_id == existing().sender_id &&
+          incoming().sender_id == request.auth.uid &&
+          incoming().updated_at == request.time &&
+          get(/databases/$(database)/documents/meeting_rooms/$(roomId)).data.sender_id == request.auth.uid;
+        allow list, delete: if false;
+      }
+    }
+
+    // Public Star Ratings for Service Providers & Listings
+    match /marketplace_ratings/{ratingId} {
+      allow read: if resource.data.target_type in ['provider', 'listing'] || (
+        isVerifiedUser() && (
+          resource.data.rater_id == request.auth.uid ||
+          resource.data.provider_id == request.auth.uid ||
+          isAdmin()
+        )
+      );
+      allow create, update: if isVerifiedUser() &&
+        isUserActiveOnly() &&
+        isValidMarketplaceRating(incoming()) &&
+        incoming().updated_at == request.time &&
+        (
+          (
+            resource == null &&
+            isValidId(ratingId) &&
+            incoming().rater_id == request.auth.uid &&
+            incoming().provider_id != request.auth.uid &&
+            'enrollment_id' in incoming() &&
+            isValidId(incoming().enrollment_id) &&
+            exists(/databases/$(database)/documents/classes_enrollments/$(incoming().enrollment_id)) &&
+            canCreateVerifiedMarketplaceRating(get(/databases/$(database)/documents/classes_enrollments/$(incoming().enrollment_id)).data) &&
+            incoming().created_at == request.time &&
+            (
+              (
+                incoming().target_type == 'provider' &&
+                !('listing_id' in incoming()) &&
+                ratingId == 'prov_' + incoming().provider_id + '_' + request.auth.uid &&
+                exists(/databases/$(database)/documents/users/$(incoming().provider_id))
+              ) ||
+              (
+                incoming().target_type == 'listing' &&
+                'listing_id' in incoming() &&
+                ratingId == 'lst_' + incoming().listing_id + '_' + request.auth.uid &&
+                exists(/databases/$(database)/documents/listings/$(incoming().listing_id)) &&
+                get(/databases/$(database)/documents/listings/$(incoming().listing_id)).data.creator_id == incoming().provider_id
+              )
+            )
+          ) ||
+          (
+            resource != null &&
+            existing().rater_id == request.auth.uid &&
+            incoming().rater_id == existing().rater_id &&
+            incoming().target_type == existing().target_type &&
+            incoming().provider_id == existing().provider_id &&
+            (
+              (!('listing_id' in existing()) && !('listing_id' in incoming())) ||
+              ('listing_id' in existing() && 'listing_id' in incoming() && incoming().listing_id == existing().listing_id)
+            ) &&
+            incoming().created_at == existing().created_at &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'stars', 'comment', 'rater_name', 'updated_at'
+            ])
+          )
+        );
+      allow delete: if isVerifiedUser() &&
+        (existing().rater_id == request.auth.uid || isAdmin());
+    }
+
+    // Chunked large file attachments persisted when Cloud Storage is unavailable
+    match /stored_files/{fileId} {
+      allow get: if isVerifiedUser() &&
+        canReadStoredFileData(existing());
+      allow list: if isVerifiedUser() &&
+        (resource.data.owner_id == request.auth.uid || isAdmin());
+      allow create: if isValidId(fileId) &&
+        isVerifiedUser() &&
+        isValidStoredFile(incoming()) &&
+        incoming().id == fileId &&
+        incoming().owner_id == request.auth.uid &&
+        incoming().created_at == request.time &&
+        incoming().updated_at == request.time;
+      allow update: if false;
+      allow delete: if isVerifiedUser() &&
+        (existing().owner_id == request.auth.uid || isAdmin());
+
+      match /chunks/{chunkId} {
+        allow read: if isVerifiedUser() && (
+          resource.data.owner_id == request.auth.uid ||
+          exists(/databases/$(database)/documents/stored_files/$(fileId)) &&
+          canReadStoredFileData(get(/databases/$(database)/documents/stored_files/$(fileId)).data)
+        );
+        allow create: if isValidId(fileId) &&
+          isValidId(chunkId) &&
+          isVerifiedUser() &&
+          isValidStoredFileChunk(incoming()) &&
+          incoming().owner_id == request.auth.uid &&
+          incoming().created_at == request.time &&
+          canCreateStoredFileChunk(get(/databases/$(database)/documents/stored_files/$(fileId)).data);
+        allow update: if false;
+        allow delete: if isVerifiedUser() &&
+          (existing().owner_id == request.auth.uid || isAdmin());
+      }
+    }
+
+    // Temporary 6-digit Parent-Student Link Codes (24h TTL, single-use atomic redemption)
+    match /parent_student_link_codes/{code} {
+      allow get: if isValidSixDigitCode(code) && isVerifiedUser() && (
+        resource == null ||
+        existing().student_uid == request.auth.uid ||
+        existing().created_by_uid == request.auth.uid ||
+        ('used_by_parent_uid' in existing() && existing().used_by_parent_uid == request.auth.uid) ||
+        (isParentUser() && existing().status == 'active' && existing().expires_at > request.time) ||
+        isAdmin()
+      );
+      allow list: if isVerifiedUser() && (
+        resource.data.student_uid == request.auth.uid ||
+        resource.data.created_by_uid == request.auth.uid ||
+        ('used_by_parent_uid' in resource.data && resource.data.used_by_parent_uid == request.auth.uid) ||
+        isAdmin()
+      );
+      allow create: if isValidSixDigitCode(code) &&
+        isVerifiedUser() &&
+        isUserActiveOnly() &&
+        isValidParentStudentLinkCode(incoming()) &&
+        incoming().code == code &&
+        incoming().created_by_uid == request.auth.uid &&
+        incoming().status == 'active' &&
+        incoming().created_at == request.time &&
+        incoming().expires_at > request.time &&
+        incoming().expires_at <= request.time + duration.value(25, 'h') &&
+        !('used_by_parent_uid' in incoming()) &&
+        !('used_at' in incoming()) &&
+        exists(/databases/$(database)/documents/users/$(incoming().student_uid)) &&
+        (
+          (
+            incoming().student_uid == request.auth.uid &&
+            incoming().created_by_role == 'student'
+          ) ||
+          (
+            incoming().created_by_role in ['instructor', 'academy', 'assigned_teacher'] &&
+            'enrollment_id' in incoming() &&
+            exists(/databases/$(database)/documents/classes_enrollments/$(incoming().enrollment_id)) &&
+            isLinkCodeIssuableEnr(get(/databases/$(database)/documents/classes_enrollments/$(incoming().enrollment_id)).data)
+          )
+        );
+      allow update: if isValidSixDigitCode(code) &&
+        isVerifiedUser() &&
+        isUserActiveOnly() &&
+        isValidParentStudentLinkCode(incoming()) &&
+        incoming().code == existing().code &&
+        incoming().student_uid == existing().student_uid &&
+        incoming().created_by_uid == existing().created_by_uid &&
+        incoming().created_by_role == existing().created_by_role &&
+        incoming().expires_at == existing().expires_at &&
+        incoming().created_at == existing().created_at &&
+        existing().status == 'active' &&
+        (
+          (
+            (existing().student_uid == request.auth.uid || existing().created_by_uid == request.auth.uid || isAdmin()) &&
+            incoming().status == 'revoked' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status'])
+          ) ||
+          (
+            isParentUser() &&
+            existing().expires_at > request.time &&
+            existing().student_uid != request.auth.uid &&
+            incoming().status == 'used' &&
+            incoming().used_by_parent_uid == request.auth.uid &&
+            incoming().used_at == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'used_by_parent_uid', 'used_at']) &&
+            existsAfter(/databases/$(database)/documents/parent_student_links/$(request.auth.uid + '_' + existing().student_uid)) &&
+            isParentLinkCreatedAfter(getAfter(/databases/$(database)/documents/parent_student_links/$(request.auth.uid + '_' + existing().student_uid)).data, existing().student_uid)
+          )
+        );
+      allow delete: if isValidSixDigitCode(code) &&
+        isVerifiedUser() && (
+          existing().student_uid == request.auth.uid ||
+          existing().created_by_uid == request.auth.uid ||
+          isAdmin()
+        );
+    }
+
+    // Verified Parent-Student Account Links (Multiple children supported per parent)
+    match /parent_student_links/{linkId} {
+      allow get: if isVerifiedUser() && (
+        resource == null ||
+        existing().parent_uid == request.auth.uid ||
+        existing().student_uid == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isVerifiedUser() && (
+        resource.data.parent_uid == request.auth.uid ||
+        resource.data.student_uid == request.auth.uid ||
+        isAdmin()
+      );
+      allow create, update: if isVerifiedUser() &&
+        isValidParentStudentLink(incoming()) &&
+        incoming().updated_at == request.time &&
+        (
+          (
+            resource == null &&
+            isValidId(linkId) &&
+            isUserActiveOnly() &&
+            isParentUser() &&
+            linkId == request.auth.uid + '_' + incoming().student_uid &&
+            incoming().parent_uid == request.auth.uid &&
+            incoming().student_uid != request.auth.uid &&
+            incoming().linked_by_uid == request.auth.uid &&
+            incoming().status == 'active' &&
+            incoming().created_at == request.time &&
+            exists(/databases/$(database)/documents/parent_student_link_codes/$(incoming().link_code)) &&
+            isValidLinkCodeStateForCreate(
+              get(/databases/$(database)/documents/parent_student_link_codes/$(incoming().link_code)).data,
+              getAfter(/databases/$(database)/documents/parent_student_link_codes/$(incoming().link_code)).data,
+              incoming().student_uid
+            )
+          ) ||
+          (
+            resource != null &&
+            incoming().parent_uid == existing().parent_uid &&
+            incoming().student_uid == existing().student_uid &&
+            incoming().created_at == existing().created_at &&
+            (
+              isAdmin() ||
+              (
+                isUserActiveOnly() && (
+                  (
+                    (existing().parent_uid == request.auth.uid || existing().student_uid == request.auth.uid) &&
+                    existing().status == 'active' &&
+                    incoming().status == 'revoked' &&
+                    incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updated_at'])
+                  ) ||
+                  (
+                    isParentUser() &&
+                    existing().parent_uid == request.auth.uid &&
+                    incoming().linked_by_uid == request.auth.uid &&
+                    incoming().status == 'active' &&
+                    incoming().diff(existing()).affectedKeys().hasOnly([
+                      'link_code', 'parent_name', 'student_name', 'linked_by_uid', 'status', 'updated_at'
+                    ]) &&
+                    exists(/databases/$(database)/documents/parent_student_link_codes/$(incoming().link_code)) &&
+                    isValidLinkCodeStateForCreate(
+                      get(/databases/$(database)/documents/parent_student_link_codes/$(incoming().link_code)).data,
+                      getAfter(/databases/$(database)/documents/parent_student_link_codes/$(incoming().link_code)).data,
+                      existing().student_uid
+                    )
+                  )
+                )
+              )
+            )
+          )
+        );
+      allow delete: if isVerifiedUser() && (
+          existing().parent_uid == request.auth.uid ||
+          existing().student_uid == request.auth.uid ||
+          isAdmin()
+        );
+    }
+  }
+}

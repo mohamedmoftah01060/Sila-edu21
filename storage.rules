@@ -1,0 +1,92 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    // TRANSITIONAL (Phase 7 Item 8): remove isTransitionalBootstrapOwnerEmail() after set-admin-claim.ts is run in prod
+    function isTransitionalBootstrapOwnerEmail() {
+      return 'email' in request.auth.token &&
+        request.auth.token.email.lower() in ['moftahm7174@gmail.com'];
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        ('admin' in request.auth.token && request.auth.token.admin == true) ||
+        ('role' in request.auth.token && request.auth.token.role == 'super_admin') ||
+        isTransitionalBootstrapOwnerEmail()
+      );
+    }
+
+    function hasMetadataAccess(userId) {
+      return request.auth.uid == userId ||
+        (
+          resource != null &&
+          resource.metadata != null && (
+            ('allowedUserId' in resource.metadata && resource.metadata.allowedUserId == request.auth.uid) ||
+            ('secondaryAllowedUserId' in resource.metadata && resource.metadata.secondaryAllowedUserId == request.auth.uid)
+          )
+        ) ||
+        isAdmin();
+    }
+
+    function isValidImageUpload() {
+      return request.resource != null &&
+        request.resource.size <= 100 * 1024 * 1024 &&
+        request.resource.contentType.matches('image/.*');
+    }
+
+    function isValidAttachmentUpload() {
+      return request.resource != null &&
+        request.resource.size <= 100 * 1024 * 1024 &&
+        (
+          request.resource.contentType.matches('image/.*') ||
+          request.resource.contentType.matches('application/.*') ||
+          request.resource.contentType.matches('text/.*') ||
+          request.resource.contentType.matches('audio/.*') ||
+          request.resource.contentType.matches('video/.*')
+        );
+    }
+
+    // User profile avatars
+    match /avatars/{userId}/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() && request.auth.uid == userId && isValidImageUpload();
+    }
+
+    // Profile certificate & academy license attachments
+    match /profile_attachments/{userId}/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() && request.auth.uid == userId && isValidAttachmentUpload();
+    }
+
+    // Subscription payment receipts (owner & verified super admin only)
+    match /subscriptions/{userId}/{fileName} {
+      allow read: if isSignedIn() && (
+        request.auth.uid == userId ||
+        isAdmin()
+      );
+      allow write: if isSignedIn() && request.auth.uid == userId && isValidAttachmentUpload();
+    }
+
+    // Direct booking payment transfer receipts (strictly scoped to uploader, recipient metadata, or verified admin)
+    match /receipts/{userId}/{fileName} {
+      allow read: if isSignedIn() && hasMetadataAccess(userId);
+      allow write: if isSignedIn() && request.auth.uid == userId && isValidAttachmentUpload();
+    }
+
+    // Chat images & shared learning/receipt files (strictly scoped to uploader, chat recipient metadata, or verified admin)
+    match /chat_files/{userId}/{fileName} {
+      allow read: if isSignedIn() && hasMetadataAccess(userId);
+      allow write: if isSignedIn() && request.auth.uid == userId && isValidAttachmentUpload();
+    }
+
+    // Homework assignments & student submissions (strictly scoped to uploader, recipient metadata, or verified admin)
+    match /homework_files/{userId}/{fileName} {
+      allow read: if isSignedIn() && hasMetadataAccess(userId);
+      allow write: if isSignedIn() && request.auth.uid == userId && isValidAttachmentUpload();
+    }
+  }
+}

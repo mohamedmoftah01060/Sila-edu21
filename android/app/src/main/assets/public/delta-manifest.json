@@ -1,0 +1,192 @@
+{
+  "version": "1.1.0",
+  "buildId": "1.1.0-1795630694366",
+  "builtAt": "2026-11-25T18:18:14.366Z",
+  "algorithm": "sha256",
+  "minNativeVersion": "1.1.0",
+  "rolloutPercentage": 100,
+  "totalSize": 9568421,
+  "fileCount": 45,
+  "files": {
+    "/apple-touch-icon.png": {
+      "hash": "d23c7b25c6897a32307439fe1e8c5ef3c183e3295ceec83b32457804fa266b8e",
+      "size": 19237
+    },
+    "/assets/AdminDashboardView-DwNLr4YY.js": {
+      "hash": "81a2c42c9b899f15c9834091631c437d5801e9992a01af39739125a1933ba163",
+      "size": 474110
+    },
+    "/assets/AuthModal-Ca9ST5tH.js": {
+      "hash": "9e37a342c85a234cd932e88ab5e03f0320621a5edf63c6cceff163737f832dba",
+      "size": 34210
+    },
+    "/assets/ClassroomView-Ck7rj_RA.js": {
+      "hash": "91b8dac4ff15a9ea6709991abc8aa9fbb56038eca32135c90af0ee486b8d4db7",
+      "size": 91191
+    },
+    "/assets/CourseGroupFormModal-CxVKgEe7.js": {
+      "hash": "df082c1172aec1d9443b0f7648e318552bd23b343f9099a56891c6acf5383cd7",
+      "size": 26845
+    },
+    "/assets/InitialPermissionsModal-DYsbzks9.js": {
+      "hash": "b30cb76e6dc243fa2aece3f4ae0e54d9be713d352bde04ac5dc6f125fa465334",
+      "size": 9570
+    },
+    "/assets/LanguageContext-D5LsECjf.js": {
+      "hash": "613777e51c0dc9392f3750c4e6f4491320ea3d64ee7ed454696ccf13ecc1fa56",
+      "size": 62998
+    },
+    "/assets/LegalPoliciesModal-gtvaWcQ_.js": {
+      "hash": "08b1a4e5b3115d71a6cff798b2fd3696600f24e93088d5e36e287c5ea0ec007a",
+      "size": 35635
+    },
+    "/assets/MyPageView-CKNZOHG4.js": {
+      "hash": "56a512a984a34f2ecb7831ed44246d0664351acd29f4f3ee53f4a5122ca9b9e1",
+      "size": 60282
+    },
+    "/assets/NotificationsPanel-Bx-FKsgj.js": {
+      "hash": "265ae0efa8d8f1b8741f25c4b50124264356d73adf1b648e115a57eaf68a4a1c",
+      "size": 15554
+    },
+    "/assets/OnboardingDisclaimerModal-DVixFbCu.js": {
+      "hash": "5d0be2f0e1130efed069e6321fcbe824897c5366e4ca4850a9a99a540408a2e0",
+      "size": 15935
+    },
+    "/assets/ProfileAttachmentsGallery-BR-ESe13.js": {
+      "hash": "f8d6955c470bbc37dfd785079fa20fcaa65dcfcf3407e079b7ba5d7440d78b76",
+      "size": 11627
+    },
+    "/assets/ProviderProfileModal-D_92glnq.js": {
+      "hash": "623026f12f5bb72f9ae40ab8a72c307ba33cf97d79e0ac15bb77adecfe3ce1af",
+      "size": 27844
+    },
+    "/assets/ResolvedAttachmentImage-ChH30neD.js": {
+      "hash": "8216a5f92cbd139d085c441818a1ea2856f25b064822b3d7f237c672d5eba08e",
+      "size": 683
+    },
+    "/assets/WorkspaceView-BbyQH8zi.js": {
+      "hash": "16065af7022430d5499d7e1b1b5081027a62f6a01e48f6dc522c3a28916cfc27",
+      "size": 114798
+    },
+    "/assets/aistudio/IMG-20261122-WA0085_e2ce1c9c.jpg": {
+      "hash": "e2ce1c9c194e740e2c7326744a4da7210373171a0ebed09026c271f5c8fb3af3",
+      "size": 176302
+    },
+    "/assets/aistudio/IMG-20261125-WA0152_a96ebf49.jpg": {
+      "hash": "a96ebf49d2822221f17e583b2293460f485b53f8f5da3993eef2d7610a365646",
+      "size": 158153
+    },
+    "/assets/aistudio/IMG_________________55f3c274.jpg": {
+      "hash": "55f3c274030ad609ad822d915500da3cf70c2c1188f8cec5645da11199c68777",
+      "size": 438635
+    },
+    "/assets/aistudio/IMG_________________f1e2602f.jpg": {
+      "hash": "f1e2602f1cdbe2b63233423dc6644ad721484ed85c77317f6f109b6eb157a04c",
+      "size": 6761
+    },
+    "/assets/aistudio/Image_November_20__2026_-_10_31PM_fe69fda1": {
+      "hash": "fe69fda1f01103bddf4993cf2e321f0f8f0d742fefdc18ef6dec885c16fb9baf",
+      "size": 38023
+    },
+    "/assets/aistudio/Screenshot_____-__-__-__-__-__-___40deb401b9ffe8e1df2f1cc5ba480b12_b0e35c26.jpg": {
+      "hash": "b0e35c26e1375df3c820e8716bf8376613f139348fe470ac0fe0d66764d0fe63",
+      "size": 909498
+    },
+    "/assets/aistudio/Screenshot_____-__-__-__-__-__-____com.android.chrome_20abb1b3.jpg": {
+      "hash": "20abb1b3f637fa561f774778aa0bd50da0069d53b2a72010de7d948217b2cfd8",
+      "size": 413562
+    },
+    "/assets/aistudio/Screenshot_____-__-__-__-__-__-____com.android.chrome_babaded8.jpg": {
+      "hash": "babaded8d70651f24f33bd4ac71858970fcc9a10aa72ffee58ac90b7dc790463",
+      "size": 296264
+    },
+    "/assets/aistudio/Screenshot_____-__-__-__-__-__-____com.android.chrome_da085b01.jpg": {
+      "hash": "da085b01bbe94087382caf8fa2ebc9a233e68a5b7afe7ad9a20902387cd8ceb3",
+      "size": 208589
+    },
+    "/assets/aistudio/Screenshot_____-__-__-__-__-__-____com.google.android.gm_aefec882.jpg": {
+      "hash": "aefec8829a0690dac5b06aa8ad64cbb1d42c8c95dfd81b3f814c2bbc752f0d72",
+      "size": 240512
+    },
+    "/assets/aistudio/Screenshot_____-__-__-__-__-__-____com.sila.edu_4b5a8206.jpg": {
+      "hash": "4b5a820618365b6fdb121e2f3b7afaf692405eb755bab63f2895b9c4ca7ccc75",
+      "size": 289298
+    },
+    "/assets/aistudio/Screenshot_____-__-__-__-__-__-____com.upwork.android.apps.main_2539e716.jpg": {
+      "hash": "2539e716fc50ea2699d484e2958f989a2e0dbbdb389d06287cf475d8b6ca2bc6",
+      "size": 200771
+    },
+    "/assets/index-HzSkihQH.js": {
+      "hash": "7861d713af3ff88af84dff4bbf72fa59f170d6fb62c0a46b1eb278fc88b5e741",
+      "size": 328234
+    },
+    "/assets/index-hYW5MZE3.css": {
+      "hash": "e9be5f9e54f95daff4eeacc5d7ab843707a4c687c8aaa45342d65586d7368774",
+      "size": 69947
+    },
+    "/assets/rolldown-runtime-XKyaHtl9.js": {
+      "hash": "548d1dbf321e7d2ae804fcc158b588706a7c52f8ca175de1490c6ccb4dbe55b7",
+      "size": 726
+    },
+    "/assets/silaData-GdsLCH_c.js": {
+      "hash": "9d70663170185f8ea1be3a5748f049c8f8740c23603e4e19271bd99a7093e1e3",
+      "size": 179592
+    },
+    "/assets/vendor-deps-DtlpyNBP.js": {
+      "hash": "08e60002f088371c2ba558707b15fbbdd26b63deae900751ba16535c5abc8d1b",
+      "size": 196601
+    },
+    "/assets/vendor-firebase-CaQk9tGA.js": {
+      "hash": "a93391a4c629b1b3b3964c10c7a82b0c05ffed50952f02ed122add3fac7c7d38",
+      "size": 567720
+    },
+    "/assets/vendor-react-C5JqmpJk.js": {
+      "hash": "8fb1208459ccaeff62c4946edfb49f8d3f3c3be6fde5313ba24d0b4e7ee5ba75",
+      "size": 421767
+    },
+    "/assets/vendor-ui-CUkdSN-5.js": {
+      "hash": "644bac4893000c8b0d087cb80f372f93cdd121c77bdab1043bafb0feb2d4ef16",
+      "size": 21999
+    },
+    "/favicon.svg": {
+      "hash": "9c62163cebcb5b6722c206516a6f6274454bba53547be1be5a973ce2e35cfdce",
+      "size": 440
+    },
+    "/index.html": {
+      "hash": "e495ef1329a85a5fe869499a21f9f06c9ce1ae7330e1a9394005a5b9c74600c5",
+      "size": 3800
+    },
+    "/manifest.webmanifest": {
+      "hash": "32a7966e2da0e3af108205f43ef3e27711aae0de8999d0d998d66d5a9cb6b728",
+      "size": 774
+    },
+    "/pwa-192x192.png": {
+      "hash": "e8c2fb7701a5b6c724cdf473e201b824f374fdb15ccda96a76c49f81a385e7cd",
+      "size": 30830
+    },
+    "/pwa-512x512.png": {
+      "hash": "cf1ddf19a1862d1f373e69dc7eed8a2e9915271e2dca6518a80a697b34b19dec",
+      "size": 41148
+    },
+    "/pwa-maskable-512x512.png": {
+      "hash": "cbf99fc7a106b67c08531d0ad9f879f752680ed4b6d5e1c4c5068064edbd9f43",
+      "size": 25509
+    },
+    "/src/assets/images/sector_academic_1795045395347.jpg": {
+      "hash": "a1d80d4eba8b83b8f831eeb145df6aba83c4513d2b0b52da94060db82bf6d752",
+      "size": 741753
+    },
+    "/src/assets/images/sector_soft_skills_1795355992780.jpg": {
+      "hash": "b99146f7898dde1a4da16316bb0994f4088b6b4236465ebecdcbe1af500b686e",
+      "size": 821131
+    },
+    "/src/assets/images/sector_vocational_1795045396368.jpg": {
+      "hash": "7d55e75bfb26752ad923165908f779981ea6fe09a002b26d0cbd8d79502641fa",
+      "size": 806238
+    },
+    "/src/assets/images/sila_hero_study_1795355992996.jpg": {
+      "hash": "50d04fb8d8051a20341d06e558b61bafc7cf280904eb63147fd9866940019429",
+      "size": 933325
+    }
+  }
+}

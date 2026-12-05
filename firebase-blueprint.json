@@ -1,0 +1,3795 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Public directory and role profile for a Sila marketplace user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["super_admin", "student", "parent", "instructor", "academy"]
+        },
+        "full_name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 480
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 480
+        },
+        "username": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 30,
+          "pattern": "^[a-z0-9._]+$"
+        },
+        "usernameNormalized": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 30,
+          "pattern": "^[a-z0-9._]+$"
+        },
+        "avatar_url": {
+          "type": "string",
+          "maxLength": 250000
+        },
+        "country": {
+          "type": "string",
+          "maxLength": 320
+        },
+        "city": {
+          "type": "string",
+          "maxLength": 320
+        },
+        "timezone": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 320
+        },
+        "bio": {
+          "type": "string",
+          "maxLength": 12000
+        },
+        "gender": {
+          "type": "string",
+          "enum": ["male", "female", "prefer_not_to_say"]
+        },
+        "experiences": {
+          "type": "string",
+          "maxLength": 8000
+        },
+        "certificates": {
+          "type": "string",
+          "maxLength": 8000
+        },
+        "certificates_attachments": {
+          "type": "array",
+          "description": "Up to 10 attached certificate images or files"
+        },
+        "academy_licenses": {
+          "type": "string",
+          "maxLength": 8000
+        },
+        "academy_licenses_attachments": {
+          "type": "array",
+          "description": "Up to 10 attached academy license images or files"
+        },
+        "intro_video": {
+          "type": "object",
+          "description": "Optional introductory activity video attachment (url, name, content_type)"
+        },
+        "payment_info": {
+          "type": "string",
+          "maxLength": 6000
+        },
+        "working_days": {
+          "type": "array",
+          "description": "Up to 7 provider working days"
+        },
+        "working_hours": {
+          "type": "string",
+          "maxLength": 640
+        },
+        "is_verified": {
+          "type": "boolean"
+        },
+        "email_verified": {
+          "type": "boolean"
+        },
+        "disclaimer_accepted": {
+          "type": "boolean"
+        },
+        "terms_accepted": {
+          "type": "boolean"
+        },
+        "privacy_accepted": {
+          "type": "boolean"
+        },
+        "profile_setup_status": {
+          "type": "string",
+          "enum": ["pending", "skipped", "completed"]
+        },
+        "subscription_status": {
+          "type": "string",
+          "enum": ["none", "pending_approval", "active", "expired", "rejected"]
+        },
+        "subscription_plan": {
+          "type": "string",
+          "enum": ["none", "per_listing", "monthly", "annual"]
+        },
+        "listing_credits": {
+          "type": "number",
+          "description": "Remaining single-listing publish credits for Pay-Per-Listing passes"
+        },
+        "free_listings_used": {
+          "type": "number",
+          "description": "Count of free offer listings published by this user"
+        },
+        "free_listings_override": {
+          "type": "number",
+          "description": "Admin per-user override for free listings (-1 = use global limit, 0 = disabled, >0 = custom count)"
+        },
+        "active_subscription_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "academy_branches": {
+          "type": "array",
+          "description": "Up to 10 academy branch names"
+        },
+        "academy_staff": {
+          "type": "array",
+          "description": "Up to 20 staff assignment entries"
+        },
+        "account_status": {
+          "type": "string",
+          "enum": ["active", "suspended", "banned"]
+        },
+        "suspended_until": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "moderation_reason": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "moderated_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "moderated_by": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "is_deleted": {
+          "type": "boolean"
+        },
+        "deleted_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "deleted_by": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "delete_reason": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "pre_delete_account_status": {
+          "type": "string",
+          "enum": ["active", "suspended", "banned"]
+        },
+        "last_login_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "role",
+        "full_name",
+        "country",
+        "city",
+        "timezone",
+        "is_verified",
+        "disclaimer_accepted",
+        "subscription_status",
+        "subscription_plan",
+        "created_at",
+        "updated_at"
+      ]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII document for user email and phone.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 320
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "username": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 30,
+          "pattern": "^[a-z0-9._]+$"
+        },
+        "usernameNormalized": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 30,
+          "pattern": "^[a-z0-9._]+$"
+        },
+        "recovery_code": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 128
+        },
+        "last_login_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "notifications_last_checked_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "phone", "updated_at"]
+    },
+    "UserPaymentInfo": {
+      "title": "UserPaymentInfo",
+      "description": "Isolated provider payment instructions accessible to verified active marketplace users only on booking/chat surfaces.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "payment_info": {
+          "type": "string",
+          "maxLength": 6000
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "payment_info", "updated_at"]
+    },
+    "UserModerationInfo": {
+      "title": "UserModerationInfo",
+      "description": "Isolated account moderation and soft-delete metadata readable only by the account owner and platform admin.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "suspended_until": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "moderation_reason": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "moderated_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "moderated_by": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "deleted_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "deleted_by": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "delete_reason": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "pre_delete_account_status": {
+          "type": "string",
+          "enum": ["active", "suspended", "banned"]
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "updated_at"]
+    },
+    "UsernameReservation": {
+      "title": "UsernameReservation",
+      "description": "Unique lowercase username reservation and exact-get login lookup index (list disabled).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 30,
+          "pattern": "^[a-z0-9._]+$"
+        },
+        "usernameNormalized": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 30,
+          "pattern": "^[a-z0-9._]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 320
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "username", "created_at", "updated_at"]
+    },
+    "ChildProfile": {
+      "title": "ChildProfile",
+      "description": "Child learner profile managed by a parent.",
+      "type": "object",
+      "properties": {
+        "parent_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "full_name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 400
+        },
+        "age": {
+          "type": "number"
+        },
+        "grade_level": {
+          "type": "string",
+          "maxLength": 320
+        },
+        "learning_goals": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["parent_id", "full_name", "age", "grade_level", "created_at"]
+    },
+    "UserActivityLog": {
+      "title": "UserActivityLog",
+      "description": "Audit and analytics event log per user.",
+      "type": "object",
+      "properties": {
+        "user_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "action_type": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 1200
+        },
+        "metadata": {
+          "type": "object"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["user_id", "action_type", "summary", "metadata", "created_at"]
+    },
+    "SubscriptionSettings": {
+      "title": "SubscriptionSettings",
+      "description": "Super Admin configuration for SaaS subscriptions: enable/disable, plan durations, prices, collection channels, and smart auto-unlock.",
+      "type": "object",
+      "properties": {
+        "subscriptions_enabled": {
+          "type": "boolean"
+        },
+        "auto_unlock_enabled": {
+          "type": "boolean"
+        },
+        "free_listings_enabled": {
+          "type": "boolean",
+          "description": "Whether users are granted a free offer listing allowance when subscriptions are enabled"
+        },
+        "free_listings_limit": {
+          "type": "number",
+          "description": "Default maximum number of free offer listings per user"
+        },
+        "paid_listing_duration_unit": {
+          "type": "string",
+          "enum": ["monthly", "annual", "both"],
+          "description": "Paid listing duration policy controlled by admin (monthly = 1 month per listing, annual = 1 year per listing, both = selectable)"
+        },
+        "currency": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 48
+        },
+        "monthly_price": {
+          "type": "number"
+        },
+        "monthly_duration_days": {
+          "type": "number"
+        },
+        "annual_price": {
+          "type": "number"
+        },
+        "annual_duration_days": {
+          "type": "number"
+        },
+        "allowed_payment_methods": {
+          "type": "array",
+          "description": "Enabled collection channels (vodafone_cash, instapay, bank_transfer)"
+        },
+        "collection_mode": {
+          "type": "string",
+          "enum": ["link", "account"],
+          "description": "Admin-only collection method: hosted payment link or settlement account data (hidden from subscribers)"
+        },
+        "collection_payment_url": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Direct checkout/payment link opened inside the in-app checkout page"
+        },
+        "collection_account": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 480
+        },
+        "collection_recipient": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 480
+        },
+        "collection_instructions": {
+          "type": "string",
+          "maxLength": 2400
+        },
+        "updated_by": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "subscriptions_enabled",
+        "auto_unlock_enabled",
+        "currency",
+        "monthly_price",
+        "monthly_duration_days",
+        "annual_price",
+        "annual_duration_days",
+        "allowed_payment_methods",
+        "collection_account",
+        "collection_recipient",
+        "collection_instructions",
+        "updated_by",
+        "updated_at"
+      ]
+    },
+    "AppReleaseConfig": {
+      "title": "AppReleaseConfig",
+      "description": "Super Admin app release control for in-app updates on web and Android APK.",
+      "type": "object",
+      "properties": {
+        "latest_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "min_supported_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "force_update": {
+          "type": "boolean"
+        },
+        "release_notes_ar": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "release_notes_en": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "critical_reason_ar": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "critical_reason_en": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "android_update_url": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "web_reload_recommended": {
+          "type": "boolean"
+        },
+        "updated_by": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "latest_version",
+        "min_supported_version",
+        "force_update",
+        "release_notes_ar",
+        "release_notes_en",
+        "android_update_url",
+        "web_reload_recommended",
+        "updated_by",
+        "updated_at"
+      ]
+    },
+    "ContactLinksConfig": {
+      "title": "ContactLinksConfig",
+      "description": "Super Admin configured social media and support links for the Contact Us service (users see icons only).",
+      "type": "object",
+      "properties": {
+        "facebook_url": {
+          "type": "string",
+          "maxLength": 1500
+        },
+        "instagram_url": {
+          "type": "string",
+          "maxLength": 1500
+        },
+        "x_url": {
+          "type": "string",
+          "maxLength": 1500
+        },
+        "youtube_url": {
+          "type": "string",
+          "maxLength": 1500
+        },
+        "tiktok_url": {
+          "type": "string",
+          "maxLength": 1500
+        },
+        "linkedin_url": {
+          "type": "string",
+          "maxLength": 1500
+        },
+        "telegram_url": {
+          "type": "string",
+          "maxLength": 1500
+        },
+        "whatsapp_url": {
+          "type": "string",
+          "maxLength": 1500
+        },
+        "support_email": {
+          "type": "string",
+          "maxLength": 320
+        },
+        "updated_by": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "facebook_url",
+        "instagram_url",
+        "x_url",
+        "youtube_url",
+        "tiktok_url",
+        "linkedin_url",
+        "telegram_url",
+        "whatsapp_url",
+        "support_email",
+        "updated_by",
+        "updated_at"
+      ]
+    },
+    "FeatureFlagRule": {
+      "title": "FeatureFlagRule",
+      "description": "Single feature switch with percentage rollout (0-100) and optional bilingual disabled messages.",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "rollout_percentage": {
+          "type": "number"
+        },
+        "disabled_message_ar": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "disabled_message_en": {
+          "type": "string",
+          "maxLength": 400
+        }
+      },
+      "required": ["enabled", "rollout_percentage"]
+    },
+    "PlatformFeatureFlagsConfig": {
+      "title": "PlatformFeatureFlagsConfig",
+      "description": "Super Admin remote feature switches and staged percentage rollout rules stored at platform_settings/feature_flags.",
+      "type": "object",
+      "properties": {
+        "flags": {
+          "type": "object",
+          "description": "Map of FeatureFlagKey to FeatureFlagRule"
+        },
+        "updated_by": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["flags", "updated_by", "updated_at"]
+    },
+    "RemoteVariablesConfig": {
+      "title": "RemoteVariablesConfig",
+      "description": "Super Admin remote runtime variables (announcements, limits, links, and notices) stored at platform_settings/remote_variables.",
+      "type": "object",
+      "properties": {
+        "announcement_enabled": {
+          "type": "boolean"
+        },
+        "announcement_tone": {
+          "type": "string",
+          "enum": ["info", "warning", "success"]
+        },
+        "announcement_text_ar": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "announcement_text_en": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "announcement_link_url": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "announcement_link_label_ar": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "announcement_link_label_en": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "max_active_listings_per_user": {
+          "type": "number"
+        },
+        "max_listing_price": {
+          "type": "number"
+        },
+        "max_comments_per_listing": {
+          "type": "number"
+        },
+        "max_group_members": {
+          "type": "number"
+        },
+        "max_attachment_mb": {
+          "type": "number"
+        },
+        "help_center_url": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "community_url": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "marketplace_notice_ar": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "marketplace_notice_en": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "updated_by": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "announcement_enabled",
+        "announcement_tone",
+        "announcement_text_ar",
+        "announcement_text_en",
+        "announcement_link_url",
+        "announcement_link_label_ar",
+        "announcement_link_label_en",
+        "max_active_listings_per_user",
+        "max_listing_price",
+        "max_comments_per_listing",
+        "max_group_members",
+        "max_attachment_mb",
+        "help_center_url",
+        "community_url",
+        "marketplace_notice_ar",
+        "marketplace_notice_en",
+        "updated_by",
+        "updated_at"
+      ]
+    },
+    "SoftDeleteOptionsConfig": {
+      "title": "SoftDeleteOptionsConfig",
+      "description": "Super Admin saved default scope options for reversible account soft deletion.",
+      "type": "object",
+      "properties": {
+        "softDeleteOwnedSubscriptions": { "type": "boolean" },
+        "softDeleteOwnedListings": { "type": "boolean" },
+        "softDeleteOwnedGroups": { "type": "boolean" },
+        "softDeleteOwnedRooms": { "type": "boolean" },
+        "hideSharedChatsForUser": { "type": "boolean" },
+        "hideSharedEnrollmentsForUser": { "type": "boolean" },
+        "updated_by": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "softDeleteOwnedSubscriptions",
+        "softDeleteOwnedListings",
+        "softDeleteOwnedGroups",
+        "softDeleteOwnedRooms",
+        "hideSharedChatsForUser",
+        "hideSharedEnrollmentsForUser",
+        "updated_by",
+        "updated_at"
+      ]
+    },
+    "VerifiedPaymentClaim": {
+      "title": "VerifiedPaymentClaim",
+      "description": "Unique anti-replay ledger record for smart-recognized subscription transfers.",
+      "type": "object",
+      "properties": {
+        "tx_key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "user_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "user_name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 480
+        },
+        "payer_identifier": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 480
+        },
+        "transaction_reference": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 400
+        },
+        "smart_payment_code": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 160
+        },
+        "payment_method": {
+          "type": "string",
+          "enum": ["vodafone_cash", "instapay", "bank_transfer"]
+        },
+        "amount": {
+          "type": "number"
+        },
+        "currency": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 48
+        },
+        "plan_type": {
+          "type": "string",
+          "enum": ["per_listing", "monthly", "annual"]
+        },
+        "duration_days": {
+          "type": "number"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "tx_key",
+        "user_id",
+        "user_name",
+        "payer_identifier",
+        "transaction_reference",
+        "smart_payment_code",
+        "payment_method",
+        "amount",
+        "currency",
+        "plan_type",
+        "duration_days",
+        "created_at"
+      ]
+    },
+    "Subscription": {
+      "title": "Subscription",
+      "description": "SaaS platform subscription with receipt-free smart account payment recognition and admin controls.",
+      "type": "object",
+      "properties": {
+        "user_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "user_name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 480
+        },
+        "user_role": {
+          "type": "string",
+          "enum": ["instructor", "academy"]
+        },
+        "plan_type": {
+          "type": "string",
+          "enum": ["per_listing", "monthly", "annual"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending_approval", "active", "expired", "rejected"]
+        },
+        "price_amount": {
+          "type": "number"
+        },
+        "currency": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 48
+        },
+        "duration_days": {
+          "type": "number"
+        },
+        "payment_method": {
+          "type": "string",
+          "enum": ["vodafone_cash", "instapay", "bank_transfer"]
+        },
+        "payer_identifier": {
+          "type": "string",
+          "maxLength": 480
+        },
+        "transaction_reference": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "smart_payment_code": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "claim_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "verification_mode": {
+          "type": "string",
+          "enum": ["smart_auto", "manual_admin"]
+        },
+        "payment_receipt_url": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "start_date": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "end_date": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "is_deleted": {
+          "type": "boolean"
+        },
+        "deleted_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "deleted_by": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "delete_reason": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "pre_delete_status": {
+          "type": "string",
+          "enum": ["pending_approval", "active", "expired", "rejected"]
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "user_id",
+        "user_name",
+        "user_role",
+        "plan_type",
+        "status",
+        "price_amount",
+        "payment_method",
+        "created_at",
+        "updated_at"
+      ]
+    },
+    "Listing": {
+      "title": "Listing",
+      "description": "Educational offer or student learning request on the Sila marketplace.",
+      "type": "object",
+      "properties": {
+        "creator_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "creator_name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 480
+        },
+        "creator_role": {
+          "type": "string",
+          "enum": ["student", "parent", "instructor", "academy", "super_admin"]
+        },
+        "creator_verified": {
+          "type": "boolean"
+        },
+        "creator_avatar_url": {
+          "type": "string",
+          "maxLength": 250000
+        },
+        "creator_bio": {
+          "type": "string",
+          "maxLength": 12000
+        },
+        "creator_experiences": {
+          "type": "string",
+          "maxLength": 8000
+        },
+        "creator_certificates": {
+          "type": "string",
+          "maxLength": 8000
+        },
+        "creator_licenses": {
+          "type": "string",
+          "maxLength": 8000
+        },
+        "creator_gender": {
+          "type": "string",
+          "enum": ["male", "female", "prefer_not_to_say"]
+        },
+        "payment_info": {
+          "type": "string",
+          "maxLength": 6000
+        },
+        "payment_receiving_groups": {
+          "type": "array",
+          "description": "Up to 15 advertiser-entered country/geographic scope and payment receiving method groups (no account numbers or banking details)"
+        },
+        "listing_type": {
+          "type": "string",
+          "enum": ["offer", "request"]
+        },
+        "sector": {
+          "type": "string",
+          "enum": ["academic", "vocational", "soft_skills"]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 8000
+        },
+        "description": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 60000
+        },
+        "session_format": {
+          "type": "string",
+          "enum": ["1_on_1", "group"]
+        },
+        "pricing_model": {
+          "type": "string",
+          "enum": ["per_session", "monthly", "full_course", "negotiable"]
+        },
+        "price": {
+          "type": "number"
+        },
+        "currency": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48
+        },
+        "current_participants": {
+          "type": "number"
+        },
+        "max_capacity": {
+          "type": "number"
+        },
+        "schedule_days": {
+          "type": "array",
+          "description": "Up to 7 weekday labels"
+        },
+        "total_duration": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 320
+        },
+        "teaching_languages": {
+          "type": "array",
+          "description": "Up to 10 instruction languages taught in this listing"
+        },
+        "contact_info": {
+          "type": "string",
+          "maxLength": 1200,
+          "description": "Public contact details (WhatsApp, phone, Telegram, email) for the listing"
+        },
+        "listing_tier": {
+          "type": "string",
+          "enum": ["free", "monthly", "annual"],
+          "description": "Whether this listing was published under free allowance, 1-month paid duration, or 1-year paid duration"
+        },
+        "duration_days": {
+          "type": "number",
+          "description": "Configured active duration in days for paid listings (e.g. 30 for monthly, 365 for annual)"
+        },
+        "expires_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional expiration timestamp for paid listings"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "paused", "closed", "moderated"]
+        },
+        "is_deleted": {
+          "type": "boolean"
+        },
+        "deleted_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "deleted_by": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "delete_reason": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "pre_delete_status": {
+          "type": "string",
+          "enum": ["active", "paused", "closed", "moderated"]
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "creator_id",
+        "creator_name",
+        "creator_role",
+        "creator_verified",
+        "listing_type",
+        "sector",
+        "title",
+        "description",
+        "session_format",
+        "pricing_model",
+        "price",
+        "currency",
+        "current_participants",
+        "max_capacity",
+        "schedule_days",
+        "total_duration",
+        "status",
+        "created_at",
+        "updated_at"
+      ]
+    },
+    "ListingComment": {
+      "title": "ListingComment",
+      "description": "Public comment or question posted on a marketplace listing.",
+      "type": "object",
+      "properties": {
+        "listing_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "listing_creator_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "author_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "author_name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 480
+        },
+        "author_username": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 12000
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "listing_id",
+        "listing_creator_id",
+        "author_id",
+        "author_name",
+        "content",
+        "created_at"
+      ]
+    },
+    "Chat": {
+      "title": "Chat",
+      "description": "Contextual negotiation thread linked to a marketplace listing.",
+      "type": "object",
+      "properties": {
+        "listing_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "listing_title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 640
+        },
+        "student_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "student_name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 480
+        },
+        "provider_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "provider_name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 480
+        },
+        "agreement_status": {
+          "type": "string",
+          "enum": ["negotiating", "agreed", "enrolled"]
+        },
+        "agreed_price": {
+          "type": "number"
+        },
+        "agreed_currency": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 12
+        },
+        "agreed_sessions_count": {
+          "type": "number"
+        },
+        "last_message": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "last_message_sender_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "last_message_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "student_last_read_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "provider_last_read_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "student_hidden": {
+          "type": "boolean"
+        },
+        "provider_hidden": {
+          "type": "boolean"
+        },
+        "student_cleared_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "provider_cleared_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "listing_id",
+        "listing_title",
+        "student_id",
+        "student_name",
+        "provider_id",
+        "provider_name",
+        "agreement_status",
+        "agreed_price",
+        "agreed_sessions_count",
+        "last_message",
+        "created_at",
+        "updated_at"
+      ]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "Individual message or payment receipt attachment inside a negotiation chat.",
+      "type": "object",
+      "properties": {
+        "sender_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sender_name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 480
+        },
+        "content": {
+          "type": "string",
+          "maxLength": 20000
+        },
+        "attachment_url": {
+          "type": "string",
+          "maxLength": 750000
+        },
+        "attachment_name": {
+          "type": "string",
+          "maxLength": 640
+        },
+        "attachment_type": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "message_type": {
+          "type": "string",
+          "enum": ["text", "receipt", "proposal"]
+        },
+        "offer_price": {
+          "type": "number"
+        },
+        "offer_currency": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 12
+        },
+        "offer_sessions_count": {
+          "type": "number"
+        },
+        "is_read": {
+          "type": "boolean"
+        },
+        "read_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["sender_id", "sender_name", "content", "message_type", "created_at"]
+    },
+    "ClassEnrollment": {
+      "title": "ClassEnrollment",
+      "description": "Student booking and attendance record without exposing the raw meeting URL.",
+      "type": "object",
+      "properties": {
+        "listing_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "listing_title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 640
+        },
+        "student_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "student_name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 480
+        },
+        "provider_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "provider_name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 480
+        },
+        "assigned_teacher_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "assigned_teacher_uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "assigned_teacher_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 480
+        },
+        "substitute_teacher_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "substitute_teacher_uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "substitute_teacher_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 480
+        },
+        "substitute_session_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "substitute_session_date": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "enrollment_type": {
+          "type": "string",
+          "enum": ["package", "trial"]
+        },
+        "trial_status": {
+          "type": "string",
+          "enum": ["none", "scheduled", "completed", "converted", "dropped"]
+        },
+        "trial_recommended_level": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "trial_suggested_package": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "trial_followup_status": {
+          "type": "string",
+          "enum": ["pending_followup", "converted_to_enrolled"]
+        },
+        "trial_assessment_notes": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "trial_assessed_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "trial_assessed_by_uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "trial_converted_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "scheduled_time": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "duration_minutes": {
+          "type": "number"
+        },
+        "payment_status": {
+          "type": "string",
+          "enum": ["pending_approval", "approved"]
+        },
+        "attendance_status": {
+          "type": "string",
+          "enum": ["scheduled", "attended", "completed", "missed"]
+        },
+        "payment_receipt_url": {
+          "type": "string",
+          "maxLength": 750000
+        },
+        "has_meeting_link": {
+          "type": "boolean"
+        },
+        "link_status": {
+          "type": "string",
+          "enum": ["pending_link", "link_uploaded"]
+        },
+        "link_uploaded_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "link_uploaded_by_uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "package_total_sessions": {
+          "type": "number"
+        },
+        "sessions_consumed": {
+          "type": "number"
+        },
+        "last_attended_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "weekly_schedule": {
+          "type": "object",
+          "description": "Recurring weekly schedule configuration for this enrollment"
+        },
+        "scheduled_sessions": {
+          "type": "array",
+          "description": "Generated and individually postponable scheduled session items within the package"
+        },
+        "renewal_requested_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "renewal_requested_by_uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "renewal_requested_by_name": {
+          "type": "string",
+          "maxLength": 480
+        },
+        "renewal_request_note": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "renewal_request_status": {
+          "type": "string",
+          "enum": ["pending", "acknowledged", "renewed"]
+        },
+        "alerts_enabled": {
+          "type": "boolean"
+        },
+        "reminder_minutes_before": {
+          "type": "number"
+        },
+        "student_hidden": {
+          "type": "boolean"
+        },
+        "provider_hidden": {
+          "type": "boolean"
+        },
+        "is_deleted": {
+          "type": "boolean"
+        },
+        "deleted_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "deleted_by": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "delete_reason": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "linked_parent_ids": {
+          "type": "array",
+          "description": "Linked parent UIDs granted read-only tracking access to attendance, package balance, reports, and homework"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "listing_id",
+        "listing_title",
+        "student_id",
+        "student_name",
+        "provider_id",
+        "provider_name",
+        "scheduled_time",
+        "duration_minutes",
+        "payment_status",
+        "attendance_status",
+        "has_meeting_link",
+        "created_at",
+        "updated_at"
+      ]
+    },
+    "EncryptedMeetingVault": {
+      "title": "EncryptedMeetingVault",
+      "description": "AES-GCM encrypted meeting link stored separately from the public enrollment doc.",
+      "type": "object",
+      "properties": {
+        "encrypted_meeting_url": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 4000
+        },
+        "iv": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 120
+        },
+        "vault_key": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 128
+        },
+        "provider_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["encrypted_meeting_url", "iv", "provider_id", "updated_at"]
+    },
+    "LessonLog": {
+      "title": "LessonLog",
+      "description": "Session attendance record and teacher post-lesson follow-up (summary, rating, homework) visible to student and teacher.",
+      "type": "object",
+      "properties": {
+        "enrollment_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "listing_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "provider_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "student_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "assigned_teacher_uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "teacher_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "teacher_name": {
+          "type": "string",
+          "maxLength": 480
+        },
+        "recorded_by_uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recorded_by_name": {
+          "type": "string",
+          "maxLength": 480
+        },
+        "is_trial_session": {
+          "type": "boolean"
+        },
+        "is_substitute": {
+          "type": "boolean"
+        },
+        "original_teacher_uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "session_number": {
+          "type": "number"
+        },
+        "source": {
+          "type": "string",
+          "enum": ["auto_join", "manual_teacher"]
+        },
+        "attendance": {
+          "type": "string",
+          "enum": ["present", "absent", "excused"]
+        },
+        "joined_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "lesson_summary": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "student_rating": {
+          "type": "number"
+        },
+        "teacher_feedback": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "homework_title": {
+          "type": "string",
+          "maxLength": 320
+        },
+        "homework_instructions": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "homework_due_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "homework_attachment_url": {
+          "type": "string",
+          "maxLength": 750000
+        },
+        "homework_attachment_name": {
+          "type": "string",
+          "maxLength": 480
+        },
+        "homework_attachment_type": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "homework_submission_notes": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "homework_submission_url": {
+          "type": "string",
+          "maxLength": 750000
+        },
+        "homework_submission_name": {
+          "type": "string",
+          "maxLength": 480
+        },
+        "homework_submission_type": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "homework_submitted_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "homework_submitted_by_uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "homework_grade_status": {
+          "type": "string",
+          "enum": ["pending", "graded", "needs_revision"]
+        },
+        "homework_score": {
+          "type": "number"
+        },
+        "homework_max_score": {
+          "type": "number"
+        },
+        "homework_grade_feedback": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "homework_graded_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "homework_graded_by_uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "homework_graded_by_name": {
+          "type": "string",
+          "maxLength": 480
+        },
+        "follow_up_updated_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "linked_parent_ids": {
+          "type": "array",
+          "description": "Linked parent UIDs granted read-only tracking access to session attendance, reports, and homework"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "enrollment_id",
+        "listing_id",
+        "provider_id",
+        "student_id",
+        "session_number",
+        "source",
+        "attendance",
+        "joined_at",
+        "created_at",
+        "updated_at"
+      ]
+    },
+    "TeacherStudentDossier": {
+      "title": "TeacherStudentDossier",
+      "description": "Teacher-only private student payment ledger and confidential academic notes.",
+      "type": "object",
+      "properties": {
+        "enrollment_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "provider_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "student_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "payment_ledger_status": {
+          "type": "string",
+          "enum": ["paid", "partial", "unpaid"]
+        },
+        "agreed_fee": {
+          "type": "number"
+        },
+        "paid_amount": {
+          "type": "number"
+        },
+        "currency": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16
+        },
+        "payment_notes": {
+          "type": "string",
+          "maxLength": 1500
+        },
+        "private_academic_notes": {
+          "type": "string",
+          "maxLength": 6000
+        },
+        "academy_admin_notes": {
+          "type": "string",
+          "maxLength": 6000
+        },
+        "next_focus_topic": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "enrollment_id",
+        "provider_id",
+        "student_id",
+        "payment_ledger_status",
+        "agreed_fee",
+        "paid_amount",
+        "currency",
+        "updated_at"
+      ]
+    },
+    "TeacherAcademicNote": {
+      "title": "TeacherAcademicNote",
+      "description": "Assigned teacher private academic notes readable by assigned teacher and academy admin, strictly hidden from student.",
+      "type": "object",
+      "properties": {
+        "enrollment_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "provider_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "student_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "assigned_teacher_uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "author_uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "author_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 480
+        },
+        "private_academic_notes": {
+          "type": "string",
+          "maxLength": 6000
+        },
+        "next_focus_topic": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "enrollment_id",
+        "provider_id",
+        "student_id",
+        "author_uid",
+        "author_name",
+        "updated_at"
+      ]
+    },
+    "AcademyTeacher": {
+      "title": "AcademyTeacher",
+      "description": "Teacher roster entry managed by an academy account with optional linked Sila user UID for scoped teacher access.",
+      "type": "object",
+      "properties": {
+        "academy_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "academy_name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 480
+        },
+        "teacher_name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 480
+        },
+        "specialty": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 320
+        },
+        "branch_name": {
+          "type": "string",
+          "maxLength": 320
+        },
+        "teacher_uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "teacher_username": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 30,
+          "pattern": "^[a-z0-9._]+$"
+        },
+        "join_code": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9_\\-]+$"
+        },
+        "invite_status": {
+          "type": "string",
+          "enum": ["unlinked", "invited", "linked"]
+        },
+        "invited_uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "invited_email_hash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "joined_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "inactive"]
+        },
+        "private_notes": {
+          "type": "string",
+          "maxLength": 3000
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "academy_id",
+        "academy_name",
+        "teacher_name",
+        "specialty",
+        "status",
+        "created_at",
+        "updated_at"
+      ]
+    },
+    "EmailLookupIndex": {
+      "title": "EmailLookupIndex",
+      "description": "Zero-PII SHA-256 email hash index mapping an email hash strictly to a user UID for academy teacher lookup.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "created_at", "updated_at"]
+    },
+    "AcademyInviteCodeIndex": {
+      "title": "AcademyInviteCodeIndex",
+      "description": "Exact-get join code lookup mapping an academy invitation code to an academy_teachers entry.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9_\\-]+$"
+        },
+        "teacher_doc_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "academy_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "academy_name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 480
+        },
+        "specialty": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 320
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "inactive"]
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "code",
+        "teacher_doc_id",
+        "academy_id",
+        "academy_name",
+        "specialty",
+        "status",
+        "created_at",
+        "updated_at"
+      ]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Verified multi-metric student review linked to an approved completed enrollment.",
+      "type": "object",
+      "properties": {
+        "provider_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "student_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "student_name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 480
+        },
+        "enrollment_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "listing_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "rating_teaching": {
+          "type": "number"
+        },
+        "rating_punctuality": {
+          "type": "number"
+        },
+        "rating_material": {
+          "type": "number"
+        },
+        "comment": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 12000
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "provider_id",
+        "student_id",
+        "student_name",
+        "enrollment_id",
+        "listing_id",
+        "rating_teaching",
+        "rating_punctuality",
+        "rating_material",
+        "comment",
+        "created_at"
+      ]
+    },
+    "CourseGroup": {
+      "title": "CourseGroup",
+      "description": "Unified course group created by a provider combining multiple subscribed/enrolled students with shared working days and session hours.",
+      "type": "object",
+      "properties": {
+        "provider_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "provider_name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 480
+        },
+        "assigned_teacher_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "assigned_teacher_uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "assigned_teacher_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 480
+        },
+        "substitute_teacher_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "substitute_teacher_uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "substitute_teacher_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 480
+        },
+        "substitute_session_date": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "listing_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "listing_title": {
+          "type": "string",
+          "maxLength": 640
+        },
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 640
+        },
+        "member_ids": {
+          "type": "array",
+          "description": "Unlimited enrolled/selected student UIDs"
+        },
+        "member_names": {
+          "type": "array",
+          "description": "Unlimited student display names matching member_ids"
+        },
+        "working_days": {
+          "type": "array",
+          "description": "Up to 7 weekday labels"
+        },
+        "working_hours": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 640
+        },
+        "next_session_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "next_session_utc_iso": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "duration_minutes": {
+          "type": "number"
+        },
+        "has_meeting_link": {
+          "type": "boolean"
+        },
+        "link_status": {
+          "type": "string",
+          "enum": ["pending_link", "link_uploaded"]
+        },
+        "link_uploaded_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "link_uploaded_by_uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "alerts_enabled": {
+          "type": "boolean"
+        },
+        "reminder_minutes_before": {
+          "type": "number"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 12000
+        },
+        "isChatMuted": {
+          "type": "boolean"
+        },
+        "showLeaderboard": {
+          "type": "boolean"
+        },
+        "inviteCode": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 16,
+          "pattern": "^GRP-[A-Z0-9]{4,10}$"
+        },
+        "isInviteActive": {
+          "type": "boolean"
+        },
+        "inviteUsesCount": {
+          "type": "number"
+        },
+        "is_deleted": {
+          "type": "boolean"
+        },
+        "deleted_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "deleted_by": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "delete_reason": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "provider_id",
+        "provider_name",
+        "title",
+        "member_ids",
+        "member_names",
+        "working_days",
+        "working_hours",
+        "created_at",
+        "updated_at"
+      ]
+    },
+    "GroupInvitePreview": {
+      "title": "GroupInvitePreview",
+      "description": "PII-free smart group invite preview metadata keyed by uppercase human-readable code (e.g., GRP-X92A). Excludes student member lists, chat messages, and meeting URLs.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 16,
+          "pattern": "^GRP-[A-Z0-9]{4,10}$"
+        },
+        "groupId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "providerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "providerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 480
+        },
+        "teacherUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "teacherName": {
+          "type": "string",
+          "maxLength": 480
+        },
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 640
+        },
+        "listingId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "listingTitle": {
+          "type": "string",
+          "maxLength": 640
+        },
+        "workingDays": {
+          "type": "array"
+        },
+        "workingHours": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 640
+        },
+        "nextSessionUtcIso": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "durationMinutes": {
+          "type": "number"
+        },
+        "price": {
+          "type": "number"
+        },
+        "currency": {
+          "type": "string",
+          "maxLength": 12
+        },
+        "pricingModel": {
+          "type": "string",
+          "enum": ["per_session", "monthly"]
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "usesCount": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "code",
+        "groupId",
+        "providerId",
+        "providerName",
+        "title",
+        "workingDays",
+        "workingHours",
+        "isActive",
+        "usesCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StudentEvaluation": {
+      "title": "StudentEvaluation",
+      "description": "Per-teacher longitudinal student evaluation record within a group, visible to the evaluating teacher and academy administration.",
+      "type": "object",
+      "properties": {
+        "academy_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "provider_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "group_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "group_title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 640
+        },
+        "teacher_uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "teacher_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 480
+        },
+        "student_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "student_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 480
+        },
+        "session_date": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "attendance_status": {
+          "type": "string",
+          "enum": ["present", "absent", "late"]
+        },
+        "performance_rating": {
+          "type": "string",
+          "enum": ["excellent", "good", "needs_followup"]
+        },
+        "numeric_score": {
+          "type": "number"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 3000
+        },
+        "homework_completed": {
+          "type": "boolean"
+        },
+        "is_substitute": {
+          "type": "boolean"
+        },
+        "original_teacher_uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "joined_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "academy_id",
+        "provider_id",
+        "group_id",
+        "group_title",
+        "teacher_uid",
+        "teacher_name",
+        "student_id",
+        "student_name",
+        "session_date",
+        "attendance_status",
+        "performance_rating",
+        "created_at",
+        "updated_at"
+      ]
+    },
+    "CourseGroupAttendanceLog": {
+      "title": "CourseGroupAttendanceLog",
+      "description": "Immutable auto-attendance log recording exact joined_at timestamp when an enrolled student joins a course group session.",
+      "type": "object",
+      "properties": {
+        "group_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "provider_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "student_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "student_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 480
+        },
+        "session_date": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "source": {
+          "type": "string",
+          "enum": ["auto_join"]
+        },
+        "joined_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "group_id",
+        "provider_id",
+        "student_id",
+        "student_name",
+        "session_date",
+        "joined_at",
+        "created_at",
+        "updated_at"
+      ]
+    },
+    "CourseGroupMessage": {
+      "title": "CourseGroupMessage",
+      "description": "Real-time group chat message or system notice inside a CourseGroup, scoped to group staff and enrolled members.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "groupId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 480
+        },
+        "senderRole": {
+          "type": "string",
+          "enum": ["academy", "teacher", "student"]
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "isPinned": {
+          "type": "boolean"
+        },
+        "isSystemNotice": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "groupId",
+        "senderId",
+        "senderName",
+        "senderRole",
+        "text",
+        "isPinned",
+        "isSystemNotice",
+        "createdAt"
+      ]
+    },
+    "SessionQualityFeedback": {
+      "title": "SessionQualityFeedback",
+      "description": "Discreet academy-only post-session student quality rating visible exclusively to the owning Academy Admin.",
+      "type": "object",
+      "properties": {
+        "academy_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "provider_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "source_type": {
+          "type": "string",
+          "enum": ["enrollment", "course_group"]
+        },
+        "source_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "source_title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 640
+        },
+        "session_date": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "teacher_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "teacher_uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "teacher_name": {
+          "type": "string",
+          "maxLength": 480
+        },
+        "student_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "rating": {
+          "type": "number"
+        },
+        "comment": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "academy_id",
+        "provider_id",
+        "source_type",
+        "source_id",
+        "source_title",
+        "session_date",
+        "student_id",
+        "rating",
+        "created_at",
+        "updated_at"
+      ]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "Real-time alert delivered to providers and students for chats, messages, enrollments, comments, payment approvals, and group updates.",
+      "type": "object",
+      "properties": {
+        "recipient_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sender_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sender_name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 480
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "new_chat",
+            "new_message",
+            "new_enrollment",
+            "new_comment",
+            "payment_approved",
+            "group_added",
+            "class_reminder",
+            "subscription_update",
+            "admin_notice",
+            "general"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 640
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "related_id": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "target_section": {
+          "type": "string",
+          "enum": ["marketplace", "mypage", "workspace", "classroom"]
+        },
+        "is_read": {
+          "type": "boolean"
+        },
+        "is_dismissed": {
+          "type": "boolean"
+        },
+        "read_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "dismissed_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "recipient_id",
+        "sender_id",
+        "sender_name",
+        "type",
+        "title",
+        "body",
+        "target_section",
+        "is_read",
+        "created_at"
+      ]
+    },
+    "MeetingRoom": {
+      "title": "MeetingRoom",
+      "description": "User-created meeting space addressed to an individual or group without exposing the raw meeting URL.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 640
+        },
+        "sender_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sender_name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 480
+        },
+        "target_type": {
+          "type": "string",
+          "enum": ["individual", "group"]
+        },
+        "recipient_ids": {
+          "type": "array",
+          "description": "Unlimited recipient user UIDs"
+        },
+        "recipient_names": {
+          "type": "array",
+          "description": "Unlimited recipient display names matching recipient_ids"
+        },
+        "group_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "group_title": {
+          "type": "string",
+          "maxLength": 640
+        },
+        "scheduled_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "duration_minutes": {
+          "type": "number"
+        },
+        "alerts_enabled": {
+          "type": "boolean"
+        },
+        "reminder_minutes_before": {
+          "type": "number"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 12000
+        },
+        "has_link": {
+          "type": "boolean"
+        },
+        "is_deleted": {
+          "type": "boolean"
+        },
+        "deleted_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "deleted_by": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "delete_reason": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "title",
+        "sender_id",
+        "sender_name",
+        "target_type",
+        "recipient_ids",
+        "recipient_names",
+        "has_link",
+        "created_at",
+        "updated_at"
+      ]
+    },
+    "MeetingRoomVault": {
+      "title": "MeetingRoomVault",
+      "description": "AES-GCM encrypted meeting URL for a user-created meeting room.",
+      "type": "object",
+      "properties": {
+        "encrypted_url": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 4000
+        },
+        "iv": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 120
+        },
+        "vault_key": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 128
+        },
+        "sender_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["encrypted_url", "iv", "sender_id", "updated_at"]
+    },
+    "MarketplaceRating": {
+      "title": "MarketplaceRating",
+      "description": "Public star rating (1-5) and optional feedback for either a service provider or a specific listing.",
+      "type": "object",
+      "properties": {
+        "target_type": {
+          "type": "string",
+          "enum": ["provider", "listing"]
+        },
+        "provider_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "listing_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "enrollment_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "rater_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "rater_name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 480
+        },
+        "stars": {
+          "type": "number"
+        },
+        "comment": {
+          "type": "string",
+          "maxLength": 12000
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "target_type",
+        "provider_id",
+        "rater_id",
+        "rater_name",
+        "stars",
+        "created_at",
+        "updated_at"
+      ]
+    },
+    "NotificationDevice": {
+      "title": "NotificationDevice",
+      "description": "Private per-user device registration for background/closed-app push notifications and OS permission state.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "device_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "platform": {
+          "type": "string",
+          "enum": ["web", "pwa", "android", "ios"]
+        },
+        "permission_status": {
+          "type": "string",
+          "enum": ["granted", "denied", "default", "unsupported"]
+        },
+        "background_enabled": {
+          "type": "boolean"
+        },
+        "battery_unrestricted": {
+          "type": "boolean"
+        },
+        "fcm_token": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "device_id",
+        "platform",
+        "permission_status",
+        "background_enabled",
+        "updated_at"
+      ]
+    },
+    "StoredFile": {
+      "title": "StoredFile",
+      "description": "Metadata for chunked large file attachments persisted in Firestore when Cloud Storage is unavailable.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "owner_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "folder": {
+          "type": "string",
+          "enum": ["avatars", "profile_attachments", "subscriptions", "receipts", "chat_files", "homework_files"]
+        },
+        "file_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 480
+        },
+        "content_type": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "file_size": {
+          "type": "number"
+        },
+        "chunk_count": {
+          "type": "number"
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["signed_in", "restricted"]
+        },
+        "allowed_user_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "secondary_allowed_user_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "owner_id",
+        "folder",
+        "file_name",
+        "content_type",
+        "file_size",
+        "chunk_count",
+        "visibility",
+        "created_at",
+        "updated_at"
+      ]
+    },
+    "StoredFileChunk": {
+      "title": "StoredFileChunk",
+      "description": "Base64-encoded binary slice belonging to a StoredFile document.",
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "number"
+        },
+        "owner_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "data": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500000
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "index",
+        "owner_id",
+        "data",
+        "created_at"
+      ]
+    },
+    "AdminAuditLog": {
+      "title": "AdminAuditLog",
+      "description": "Append-only immutable audit log for Super Admin moderation, soft delete, and single-user recovery actions.",
+      "type": "object",
+      "properties": {
+        "actor_uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actor_email": {
+          "type": "string",
+          "maxLength": 320
+        },
+        "action_type": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "target_user_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "target_collection": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "target_doc_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 600
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 1200
+        },
+        "shared_party_preserved": {
+          "type": "boolean"
+        },
+        "before_snapshot": {
+          "type": "object"
+        },
+        "after_snapshot": {
+          "type": "object"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "actor_uid",
+        "action_type",
+        "target_user_id",
+        "target_collection",
+        "target_doc_id",
+        "reason",
+        "summary",
+        "shared_party_preserved",
+        "created_at"
+      ]
+    },
+    "ParentStudentLinkCode": {
+      "title": "ParentStudentLinkCode",
+      "description": "Temporary 24-hour 6-digit numeric code generated by a student or their teacher/academy to securely link a parent account.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 6,
+          "pattern": "^[0-9]{6}$"
+        },
+        "student_uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "student_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 480
+        },
+        "created_by_uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "created_by_role": {
+          "type": "string",
+          "enum": ["student", "instructor", "academy", "assigned_teacher"]
+        },
+        "provider_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "enrollment_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "enrollment_ids": {
+          "type": "array",
+          "description": "Up to 50 student enrollment IDs attached at code generation time for immediate parent sync"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "used", "revoked"]
+        },
+        "used_by_parent_uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "used_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "expires_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "code",
+        "student_uid",
+        "student_name",
+        "created_by_uid",
+        "created_by_role",
+        "status",
+        "expires_at",
+        "created_at"
+      ]
+    },
+    "ParentStudentLink": {
+      "title": "ParentStudentLink",
+      "description": "Verified link connecting a parent UID to a student UID for read-only progress, attendance, package, and homework tracking.",
+      "type": "object",
+      "properties": {
+        "parent_uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "parent_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 480
+        },
+        "student_uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "student_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 480
+        },
+        "link_code": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 6,
+          "pattern": "^[0-9]{6}$"
+        },
+        "linked_by_uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "revoked"]
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "parent_uid",
+        "parent_name",
+        "student_uid",
+        "student_name",
+        "link_code",
+        "linked_by_uid",
+        "status",
+        "created_at",
+        "updated_at"
+      ]
+    },
+    "GroupPointEvent": {
+      "title": "GroupPointEvent",
+      "description": "Deterministic monthly motivation point event inside a course group (attendance +10, homework +10, excellent evaluation +15).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "groupId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "providerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "minLength": 1, "maxLength": 480 },
+        "action": { "type": "string", "enum": ["attendance", "homework", "excellent_eval"] },
+        "points": { "type": "number" },
+        "monthKey": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}$" },
+        "sessionDate": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "awardedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "groupId", "providerId", "studentId", "studentName", "action", "points", "monthKey", "createdAt"]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "Direct student administrative support inquiry to an Academy Admin (technical issues, schedule changes, renewals).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "minLength": 1, "maxLength": 480 },
+        "academyId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "academyName": { "type": "string", "minLength": 1, "maxLength": 480 },
+        "groupId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "groupTitle": { "type": "string", "maxLength": 640 },
+        "category": { "type": "string", "enum": ["technical_issue", "schedule_change", "package_renewal", "other"] },
+        "subject": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "message": { "type": "string", "minLength": 3, "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["open", "resolved"] },
+        "adminReply": { "type": "string", "maxLength": 2000 },
+        "repliedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "repliedAt": { "type": "string", "format": "date-time" },
+        "resolvedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "studentId", "studentName", "academyId", "academyName", "category", "subject", "message", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Public profile and role state for marketplace participants."
+    },
+    "/usernames/{username}": {
+      "schema": { "$ref": "#/entities/UsernameReservation" },
+      "description": "Unique username reservation and exact-get login/availability lookup index (list disabled)."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Isolated PII (email, phone) and private moderation record (/private/moderation) strictly accessible by owner or super admin."
+    },
+    "/users/{userId}/payment/{docId}": {
+      "schema": { "$ref": "#/entities/UserPaymentInfo" },
+      "description": "Isolated provider payment instructions readable via exact-get by verified active users only during booking or active chat."
+    },
+    "/users/{userId}/children/{childId}": {
+      "schema": { "$ref": "#/entities/ChildProfile" },
+      "description": "Child profiles managed by a parent account."
+    },
+    "/users/{userId}/notification_devices/{deviceId}": {
+      "schema": { "$ref": "#/entities/NotificationDevice" },
+      "description": "Private device registrations and FCM/background alert state per user."
+    },
+    "/user_activity_logs/{logId}": {
+      "schema": { "$ref": "#/entities/UserActivityLog" },
+      "description": "Activity telemetry and audit log entries per user."
+    },
+    "/platform_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SubscriptionSettings" },
+      "description": "Super Admin platform configuration documents: subscriptions, app_release, contact_links, feature_flags, remote_variables, and soft_delete_defaults."
+    },
+    "/verified_payments/{claimId}": {
+      "schema": { "$ref": "#/entities/VerifiedPaymentClaim" },
+      "description": "Unique anti-replay ledger ensuring each payment transaction reference unlocks only one subscription."
+    },
+    "/subscriptions/{subscriptionId}": {
+      "schema": { "$ref": "#/entities/Subscription" },
+      "description": "SaaS subscriptions activated automatically via smart payment recognition or admin action."
+    },
+    "/listings/{listingId}": {
+      "schema": { "$ref": "#/entities/Listing" },
+      "description": "Educational offers and learning requests."
+    },
+    "/listings/{listingId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/ListingComment" },
+      "description": "Comments and replies on a marketplace listing."
+    },
+    "/chats/{chatId}": {
+      "schema": { "$ref": "#/entities/Chat" },
+      "description": "Negotiation thread metadata between student and provider."
+    },
+    "/chats/{chatId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/Message" },
+      "description": "Chat messages and external payment receipt attachments."
+    },
+    "/classes_enrollments/{enrollmentId}": {
+      "schema": { "$ref": "#/entities/ClassEnrollment" },
+      "description": "Booked sessions, approval state, and attendance status."
+    },
+    "/classes_enrollments/{enrollmentId}/vault/{docId}": {
+      "schema": { "$ref": "#/entities/EncryptedMeetingVault" },
+      "description": "Encrypted meeting URL protected from unauthorized access."
+    },
+    "/classes_enrollments/{enrollmentId}/lesson_logs/{logId}": {
+      "schema": { "$ref": "#/entities/LessonLog" },
+      "description": "Session attendance records and teacher post-lesson follow-ups visible to enrollment student and provider."
+    },
+    "/classes_enrollments/{enrollmentId}/teacher_dossier/{docId}": {
+      "schema": { "$ref": "#/entities/TeacherStudentDossier" },
+      "description": "Protected private payment ledger/admin notes (docId=private) and assigned teacher academic notes (docId=teacher_notes)."
+    },
+    "/academy_teachers/{teacherId}": {
+      "schema": { "$ref": "#/entities/AcademyTeacher" },
+      "description": "Academy-managed teacher roster with invite codes and optional linked user UIDs for scoped assignment access."
+    },
+    "/email_lookup/{emailHash}": {
+      "schema": { "$ref": "#/entities/EmailLookupIndex" },
+      "description": "Exact-get SHA-256 email hash to UID lookup index (no PII stored, list disabled)."
+    },
+    "/academy_invite_codes/{code}": {
+      "schema": { "$ref": "#/entities/AcademyInviteCodeIndex" },
+      "description": "Exact-get academy teacher join code index (list disabled)."
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/Review" },
+      "description": "Verified multi-metric reviews submitted by enrolled completed students."
+    },
+    "/course_groups/{groupId}": {
+      "schema": { "$ref": "#/entities/CourseGroup" },
+      "description": "Unified course groups created by providers with member students, optional assigned teacher, and schedules."
+    },
+    "/group_invites/{code}": {
+      "schema": { "$ref": "#/entities/GroupInvitePreview" },
+      "description": "Exact-match smart group invite lookup records (listing disabled) allowing authenticated users to preview group schedule/pricing without exposing student PII or chat messages."
+    },
+    "/course_groups/{groupId}/vault/{docId}": {
+      "schema": { "$ref": "#/entities/EncryptedMeetingVault" },
+      "description": "Encrypted session meeting URL for a course group accessible to owner, assigned teacher, active single-session substitute, and group members."
+    },
+    "/course_groups/{groupId}/attendance_logs/{logId}": {
+      "schema": { "$ref": "#/entities/CourseGroupAttendanceLog" },
+      "description": "Immutable auto-attendance join logs per student and session date on course groups."
+    },
+    "/course_groups/{groupId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/CourseGroupMessage" },
+      "description": "Scoped real-time group chat messages, pinned announcements, and meeting-link system notices inside a course group."
+    },
+    "/course_groups/{groupId}/point_events/{eventId}": {
+      "schema": { "$ref": "#/entities/GroupPointEvent" },
+      "description": "Deterministic monthly student engagement point events powering the Top 3 Monthly Students group leaderboard."
+    },
+    "/support_tickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/SupportTicket" },
+      "description": "Direct administrative support tickets between students and academy admins."
+    },
+    "/student_evaluations/{evaluationId}": {
+      "schema": { "$ref": "#/entities/StudentEvaluation" },
+      "description": "Longitudinal student evaluation records submitted by assigned or substitute teachers, reviewable by the evaluating teacher, original group teacher, academy admin, and the evaluated student."
+    },
+    "/session_quality_feedback/{feedbackId}": {
+      "schema": { "$ref": "#/entities/SessionQualityFeedback" },
+      "description": "Academy-only silent post-session quality ratings hidden from teachers and other students."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "Real-time notifications addressed to specific users."
+    },
+    "/meeting_rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/MeetingRoom" },
+      "description": "User-created meeting rooms sent to an individual or group without raw URLs."
+    },
+    "/meeting_rooms/{roomId}/vault/{docId}": {
+      "schema": { "$ref": "#/entities/MeetingRoomVault" },
+      "description": "Encrypted meeting URL accessible only to sender and selected recipients."
+    },
+    "/marketplace_ratings/{ratingId}": {
+      "schema": { "$ref": "#/entities/MarketplaceRating" },
+      "description": "Public star ratings and optional reviews for service providers and marketplace listings."
+    },
+    "/stored_files/{fileId}": {
+      "schema": { "$ref": "#/entities/StoredFile" },
+      "description": "Metadata for chunked large file attachments persisted in Firestore."
+    },
+    "/stored_files/{fileId}/chunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/StoredFileChunk" },
+      "description": "Ordered binary chunks belonging to a StoredFile."
+    },
+    "/admin_audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AdminAuditLog" },
+      "description": "Immutable Super Admin audit log for moderation, soft delete, and single-user recovery actions."
+    },
+    "/parent_student_link_codes/{code}": {
+      "schema": { "$ref": "#/entities/ParentStudentLinkCode" },
+      "description": "Temporary 24-hour 6-digit linking codes created by students or teachers/academies (exact-get for redemption, scoped listing)."
+    },
+    "/parent_student_links/{linkId}": {
+      "schema": { "$ref": "#/entities/ParentStudentLink" },
+      "description": "Verified parent-to-student relationships enabling read-only parent monitoring while strictly isolating private teacher/academy notes."
+    }
+  }
+}

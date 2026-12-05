@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer deep teal circle inside adaptive icon safe zone -->
+    <path
+        android:fillColor="#04323B"
+        android:pathData="M54,23 A31,31 0 1,0 54,85 A31,31 0 1,0 54,23 Z" />
+    <!-- Inner sage-teal concentric ring -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#688B90"
+        android:strokeWidth="2.4"
+        android:pathData="M54,33.5 A20.5,20.5 0 1,0 54,74.5 A20.5,20.5 0 1,0 54,33.5 Z" />
+    <!-- Warm amber-yellow center circle -->
+    <path
+        android:fillColor="#F3AC36"
+        android:pathData="M54,44.5 A9.5,9.5 0 1,0 54,63.5 A9.5,9.5 0 1,0 54,44.5 Z" />
+</vector>
